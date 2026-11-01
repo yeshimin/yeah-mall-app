@@ -3,16 +3,18 @@
     <view class="search-header">
       <view class="search-shell">
         <view class="search-input-wrap">
-          <text class="search-icon">⌕</text>
+          <view class="search-icon"></view>
           <input
             class="search-input"
-            placeholder="搜索商品、品牌、分类"
+            :placeholder="shopApp ? '搜索店内商品' : '搜索商品'"
             v-model="searchKeyword"
             confirm-type="search"
             @confirm="searchProducts"
           />
         </view>
-        <button class="search-submit" @click="searchProducts">搜索</button>
+        <button class="search-submit" :disabled="loadingProducts" @click="searchProducts">
+          {{ loadingProducts ? '搜索中' : '搜索' }}
+        </button>
       </view>
 
       <view class="toolbar-row">
@@ -22,7 +24,6 @@
           @click="sortProducts('default')"
         >
           <text class="pill-label">综合</text>
-          <text class="pill-arrow">↕</text>
         </view>
         <view
           class="tool-pill"
@@ -30,7 +31,6 @@
           @click="sortProducts('sales')"
         >
           <text class="pill-label">销量</text>
-          <text class="pill-arrow">{{ currentSort === 'sales-desc' ? '↓' : '↑' }}</text>
         </view>
         <view
           class="tool-pill"
@@ -38,11 +38,13 @@
           @click="sortProducts('price')"
         >
           <text class="pill-label">价格</text>
-          <text class="pill-arrow">{{ currentSort === 'price-desc' ? '↓' : '↑' }}</text>
         </view>
-        <view class="tool-pill alt" @click="toggleView">
-          <text class="pill-label">{{ isGridView ? '双列' : '列表' }}</text>
-          <text class="pill-arrow">{{ isGridView ? '◫' : '☰' }}</text>
+        <view
+          class="tool-pill alt layout-toggle"
+          :aria-label="isGridView ? '当前双列，切换为单列' : '当前单列，切换为双列'"
+          @click="toggleView"
+        >
+          <image class="layout-icon" :src="isGridView ? gridLayoutIcon : listLayoutIcon" mode="aspectFit" />
         </view>
       </view>
 
@@ -119,9 +121,10 @@
                 <image class="product-image" :src="item.image" mode="aspectFill"></image>
                 <view class="product-info">
                   <text class="product-name">{{ item.name }}</text>
+                  <text v-if="item.subtitle" class="product-subtitle">{{ item.subtitle }}</text>
                   <view class="price-sales-container">
                     <text class="product-price">￥{{ item.price }}</text>
-                    <text v-if="item.sales != null" class="product-sales">已售{{ item.sales }}件</text>
+                    <text v-if="item.sales != null" class="product-sales">已售 {{ item.sales }}</text>
                   </view>
                 </view>
               </view>
@@ -131,9 +134,10 @@
                 <image class="product-image" :src="item.image" mode="aspectFill"></image>
                 <view class="product-info">
                   <text class="product-name">{{ item.name }}</text>
+                  <text v-if="item.subtitle" class="product-subtitle">{{ item.subtitle }}</text>
                   <view class="price-sales-container">
                     <text class="product-price">￥{{ item.price }}</text>
-                    <text v-if="item.sales != null" class="product-sales">已售{{ item.sales }}件</text>
+                    <text v-if="item.sales != null" class="product-sales">已售 {{ item.sales }}</text>
                   </view>
                 </view>
               </view>
@@ -145,31 +149,31 @@
               <image class="result-row-image" :src="item.image" mode="aspectFill"></image>
               <view class="result-row-body">
                 <text class="result-row-name">{{ item.name }}</text>
+                <text v-if="item.subtitle" class="result-row-subtitle">{{ item.subtitle }}</text>
                 <view class="result-row-meta">
                   <text class="result-row-price">￥{{ item.price }}</text>
-                  <text v-if="item.sales != null" class="result-row-sales">销量 {{ item.sales }}</text>
+                  <text v-if="item.sales != null" class="result-row-sales">已售 {{ item.sales }}</text>
                 </view>
               </view>
             </view>
           </view>
 
-          <view class="state-card empty-card" v-if="hasLoadedOnce && products.length === 0 && !loadingProducts">
-            <template v-if="loadError">
-              <text class="state-title">商品加载失败</text>
-              <text class="state-desc">{{ loadError }}</text>
-              <view class="state-retry" @click="fetchProducts">重新加载</view>
-            </template>
-            <template v-else>
-              <text class="state-title">没有找到匹配商品</text>
-              <text class="state-desc">换个关键词试试，或者放宽筛选条件。</text>
-            </template>
-          </view>
+          <EmptyState
+            v-if="hasLoadedOnce && products.length === 0 && !loadingProducts"
+            :icon="loadError ? 'close' : 'search'"
+            :tone="loadError ? 'danger' : 'brand'"
+            :title="loadError ? '商品加载失败' : '没有找到匹配商品'"
+            :description="loadError || '换个关键词试试，或者放宽筛选条件。'"
+            :action-text="loadError ? '重新加载' : ''"
+            fill
+            @action="fetchProducts"
+          />
 
-          <view class="list-footer" v-if="products.length > 0">
+          <view class="list-footer" v-if="products.length > 0 && (loadingProducts || hasMore)">
             <text v-if="loadingProducts" class="footer-text">继续加载中...</text>
-            <text v-else-if="!hasMore" class="footer-text muted">没有更多结果了</text>
             <text v-else class="footer-text muted">上滑加载更多</text>
           </view>
+          <ListBoundary v-if="products.length > 0 && !loadingProducts && !hasMore" text="没有更多结果了" />
         </template>
       </view>
     </scroll-view>
@@ -179,10 +183,18 @@
 <script setup>
 import { computed, reactive, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
+import EmptyState from '@/components/empty-state.vue'
+import ListBoundary from '@/components/list-boundary.vue'
 import { BASE_API, getStoragePreviewUrl } from '@/utils/config.js'
 import { getToken } from '@/utils/auth.js'
+import { isShopAppBuild } from '@/utils/mall-app-context.js'
+import { createProductSubtitle } from '@/utils/product.js'
+import gridLayoutIcon from '@/static/ui-icons/layout/grid.svg'
+import listLayoutIcon from '@/static/ui-icons/layout/list.svg'
 
+const shopApp = isShopAppBuild()
 const categoryName = ref('')
+const categoryId = ref('')
 const currentSort = ref('default-asc')
 const isGridView = ref(true)
 const searchKeyword = ref('')
@@ -334,6 +346,9 @@ function buildQueryParams() {
   if (scrollToken.value) {
     params.push(`scrollToken=${encodeURIComponent(scrollToken.value)}`)
   }
+  if (categoryId.value) {
+    params.push(`categoryId=${encodeURIComponent(categoryId.value)}`)
+  }
 
   return params
 }
@@ -360,6 +375,7 @@ function fetchProducts() {
       const responseData = res.data.data || {}
       const incomingProducts = (responseData.data || []).map((item) => ({
         ...item,
+        subtitle: createProductSubtitle(item),
         price: formatOptionalPrice(item.minPrice),
         sales: item.sales != null ? item.sales : null,
         image: getStoragePreviewUrl(item.mainImage) || '/static/logo.png'
@@ -397,6 +413,12 @@ function formatOptionalPrice(value) {
 }
 
 onLoad((options = {}) => {
+  if (shopApp) {
+    uni.setNavigationBarTitle({ title: '店内商品' })
+  }
+  if (options.categoryId) {
+    categoryId.value = decodeURIComponent(options.categoryId)
+  }
   if (options.categoryName) {
     categoryName.value = decodeURIComponent(options.categoryName)
   }
@@ -422,7 +444,7 @@ onLoad((options = {}) => {
   --search-accent-soft: var(--ym-brand-soft);
   --search-shadow: var(--ym-shadow-card);
   min-height: 100vh;
-  background: var(--ym-paper);
+  background: #fff;
   display: flex;
   flex-direction: column;
 }
@@ -431,19 +453,21 @@ onLoad((options = {}) => {
   position: sticky;
   top: 0;
   z-index: 20;
-  padding: 20rpx 20rpx 16rpx;
-  background: rgba(244, 246, 243, 0.96);
-  border-bottom: 1rpx solid var(--search-border);
+  padding: 20rpx 20rpx 0;
+  background: rgba(255, 255, 255, 0.98);
 }
 
 .search-shell {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 128rpx;
   align-items: center;
-  gap: 12rpx;
+  gap: 0;
+  overflow: visible;
   padding: 0;
+  border: 0;
   border-radius: 0;
   background: transparent;
-  box-shadow: var(--search-shadow);
+  box-shadow: none;
 }
 
 .search-input-wrap {
@@ -453,16 +477,62 @@ onLoad((options = {}) => {
   display: flex;
   align-items: center;
   gap: 12rpx;
+  box-sizing: border-box;
   padding: 0 20rpx;
-  border-radius: var(--ym-radius-control);
-  background: var(--search-surface);
   border: 1rpx solid var(--search-border);
+  border-right: 0;
+  border-radius: var(--ym-radius-control) 0 0 var(--ym-radius-control);
+  background: var(--search-surface);
+}
+
+.search-submit {
+  display: flex;
+  width: 128rpx;
+  height: 68rpx;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0 var(--ym-radius-control) var(--ym-radius-control) 0;
+  color: #fff;
+  background: var(--ym-brand);
+  font-size: 25rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.search-submit::after {
+  border: 0;
+}
+
+.search-submit[disabled] {
+  color: rgba(255,255,255,.82);
+  background: #729487;
 }
 
 .search-icon {
-  color: var(--search-muted);
-  font-size: 38rpx;
-  font-weight: 600;
+  position: relative;
+  width: 22rpx;
+  height: 22rpx;
+  flex: 0 0 22rpx;
+  box-sizing: border-box;
+  border: 2rpx solid var(--search-muted);
+  border-radius: 50%;
+}
+
+.search-icon::after {
+  position: absolute;
+  right: -8rpx;
+  bottom: -5rpx;
+  width: 9rpx;
+  height: 2rpx;
+  border-radius: 2rpx;
+  background: var(--search-muted);
+  content: '';
+  transform: rotate(45deg);
+  transform-origin: left center;
 }
 
 .search-input {
@@ -472,48 +542,57 @@ onLoad((options = {}) => {
   color: var(--search-text);
 }
 
-.search-submit {
-  width: 128rpx;
-  height: 68rpx;
-  line-height: 68rpx;
-  border-radius: var(--ym-radius-control);
-  border: none;
-  background: var(--ym-brand);
-  color: #ffffff;
-  font-size: 28rpx;
-  font-weight: 600;
-}
-
 .toolbar-row {
   display: flex;
-  gap: 12rpx;
-  margin-top: 16rpx;
+  gap: 0;
+  margin-top: 12rpx;
+  border-bottom: 1rpx solid var(--search-border);
 }
 
 .tool-pill {
+  position: relative;
   flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10rpx;
   min-width: 0;
-  min-height: 64rpx;
+  min-height: 72rpx;
   padding: 0 12rpx;
-  border-radius: var(--ym-radius-control);
-  background: var(--search-surface);
-  border: 1rpx solid var(--search-border);
-  color: var(--search-text);
+  border: 0;
+  border-radius: 0;
+  color: var(--search-muted);
+  background: transparent;
   box-shadow: none;
 }
 
 .tool-pill.active {
-  border-color: var(--ym-brand);
   color: var(--ym-brand);
-  background: var(--ym-brand-soft);
+  background: transparent;
+  font-weight: 700;
+}
+
+.tool-pill.active::after {
+  position: absolute;
+  right: 24rpx;
+  bottom: -1rpx;
+  left: 24rpx;
+  height: 3rpx;
+  border-radius: 3rpx;
+  background: var(--ym-brand);
+  content: '';
 }
 
 .tool-pill.alt {
-  background: var(--search-surface-soft);
+  flex: 0 0 88rpx;
+  padding: 0;
+  background: transparent;
+}
+
+.layout-icon {
+  width: 32rpx;
+  height: 32rpx;
+  background: transparent;
 }
 
 .pill-label {
@@ -557,10 +636,12 @@ onLoad((options = {}) => {
 .results-scroll {
   flex: 1;
   min-height: 0;
+  background: #fff;
 }
 
 .results-content {
   padding: 20rpx 20rpx 40rpx;
+  background: #fff;
 }
 
 .state-card {
@@ -568,7 +649,7 @@ onLoad((options = {}) => {
   padding: 34rpx 30rpx;
   background: var(--search-surface);
   border: 1rpx solid var(--search-border);
-  box-shadow: var(--search-shadow);
+  box-shadow: none;
 }
 
 .state-title {
@@ -627,36 +708,48 @@ onLoad((options = {}) => {
 
 .product-item {
   background: #fff;
-  border-radius: var(--ym-radius-card);
-  overflow: hidden;
-  border: 1rpx solid var(--ym-line);
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
   box-shadow: none;
-  margin-bottom: 24rpx;
+  margin-bottom: 28rpx;
 }
 
 .product-image {
   width: 100%;
   height: auto;
   aspect-ratio: 100 / 80;
-  border-bottom: 1rpx solid #f5f5f5;
+  overflow: hidden;
+  border: 0;
+  border-radius: 20rpx;
   background: #f0f0f0;
 }
 
 .product-info {
-  padding: 20rpx;
+  padding: 18rpx 10rpx 0;
 }
 
 .product-name {
-  display: -webkit-box;
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  min-height: 76rpx;
+  min-height: 39rpx;
   line-height: 1.4;
   font-size: 28rpx;
   font-weight: bold;
   color: var(--ym-ink);
+  white-space: nowrap;
+}
+
+.product-subtitle {
+  display: block;
+  overflow: hidden;
+  margin-top: 6rpx;
+  color: var(--ym-muted);
+  font-size: 22rpx;
+  line-height: 32rpx;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .price-sales-container {
@@ -681,45 +774,64 @@ onLoad((options = {}) => {
 .result-list {
   display: flex;
   flex-direction: column;
-  gap: 14rpx;
+  gap: 0;
+  background: #fff;
 }
 
 .result-row {
   display: flex;
-  align-items: stretch;
-  overflow: hidden;
-  border-radius: var(--ym-radius-card);
+  align-items: center;
+  overflow: visible;
+  padding: 20rpx 0;
+  border: 0;
+  border-bottom: 1rpx solid var(--ym-line);
+  border-radius: 0;
   background: #fff;
-  border: 1rpx solid var(--search-border);
-  box-shadow: var(--search-shadow);
+  box-shadow: none;
+}
+
+.result-row:last-child {
+  border-bottom: 0;
 }
 
 .result-row-image {
   width: 230rpx;
-  height: 230rpx;
+  height: 184rpx;
   flex-shrink: 0;
+  border-radius: 16rpx;
   background: #f0f0f0;
 }
 
 .result-row-body {
   display: flex;
+  align-self: stretch;
   flex: 1;
   min-width: 0;
+  box-sizing: border-box;
   flex-direction: column;
-  justify-content: space-between;
-  padding: 18rpx 18rpx 20rpx;
+  padding: 8rpx 18rpx 6rpx;
 }
 
 .result-row-name {
-  display: -webkit-box;
+  display: block;
   overflow: hidden;
-  text-overflow: ellipsis;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  min-height: 72rpx;
-  line-height: 1.4;
-  font-size: 26rpx;
+  min-height: 0;
   color: var(--search-text);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.result-row-subtitle {
+  display: block;
+  overflow: hidden;
+  margin-top: 8rpx;
+  color: var(--search-muted);
+  font-size: 22rpx;
+  line-height: 32rpx;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .result-row-meta {
@@ -727,7 +839,7 @@ onLoad((options = {}) => {
   justify-content: space-between;
   align-items: baseline;
   gap: 12rpx;
-  margin-top: 18rpx;
+  margin-top: auto;
 }
 
 .result-row-price {
@@ -900,16 +1012,12 @@ onLoad((options = {}) => {
 
 @media (max-width: 380px) {
   .search-shell {
-    gap: 10rpx;
-    padding: 12rpx;
-  }
-
-  .search-submit {
-    width: 112rpx;
+    gap: 0;
+    padding: 0;
   }
 
   .toolbar-row {
-    gap: 10rpx;
+    gap: 0;
   }
 
   .tool-pill {

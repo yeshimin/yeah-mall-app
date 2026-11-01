@@ -33,7 +33,7 @@
       </view>
     </view>
     <view v-if="loading && products.length" class="more-state">加载中...</view>
-    <view v-else-if="!hasMore && products.length" class="more-state">已经到底了</view>
+    <ListBoundary v-else-if="!hasMore && products.length" text="积分商品已全部展示" />
 
     <view class="orders-entry" @click="openOrders">兑换记录</view>
   </view>
@@ -42,6 +42,7 @@
 <script setup>
 import { ref } from 'vue'
 import { onLoad, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
+import ListBoundary from '@/components/list-boundary.vue'
 import { getStoragePreviewUrl } from '@/utils/config.js'
 import { fetchPointsMallCategories, fetchPointsMallProducts } from '@/utils/api.js'
 import { getPointsFulfillmentText } from '@/utils/pointsMall.js'
@@ -133,16 +134,16 @@ onPullDownRefresh(async () => {
   box-sizing: border-box;
   padding: 12rpx 26rpx;
   color: var(--ym-muted);
-  border: 1rpx solid var(--ym-line);
+  border: 0;
   border-radius: var(--ym-radius-control);
   background: var(--ym-surface);
   font-size: 24rpx;
 }
 
 .category-chip.active {
-  color: #fff;
-  border-color: var(--ym-brand);
-  background: var(--ym-brand);
+  color: var(--ym-brand);
+  background: var(--ym-brand-soft);
+  font-weight: 700;
 }
 
 .grid {
@@ -240,7 +241,7 @@ onPullDownRefresh(async () => {
   color: #fff;
   border-radius: var(--ym-radius-control);
   background: var(--ym-brand);
-  box-shadow: 0 10rpx 28rpx rgba(23, 75, 59, 0.22);
+  box-shadow: none;
   font-size: 24rpx;
   font-weight: 600;
 }

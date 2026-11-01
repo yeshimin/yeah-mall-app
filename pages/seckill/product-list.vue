@@ -436,16 +436,16 @@ onLoad((options = {}) => {
 .container {
   min-height: 100vh;
   box-sizing: border-box;
-  padding: 24rpx;
+  padding: 0 0 40rpx;
   background: var(--ym-paper);
 }
 
 .activity-info-section {
-  margin-bottom: 18rpx;
-  padding: 26rpx;
+  margin-bottom: 0;
+  padding: 30rpx 32rpx;
   color: #fff;
-  border-radius: var(--ym-radius-card);
-  background: linear-gradient(135deg, var(--ym-brand-strong), var(--ym-brand));
+  border-radius: 0;
+  background: var(--ym-brand);
   box-shadow: none;
 }
 
@@ -476,17 +476,18 @@ onLoad((options = {}) => {
 
 .section-title {
   margin-bottom: 16rpx;
-  padding: 4rpx 0 16rpx;
+  padding: 24rpx 32rpx 16rpx;
   color: var(--ym-ink);
   border-bottom-color: var(--ym-line);
   font-size: 30rpx;
 }
 
 .product-item {
-  margin-bottom: 18rpx;
-  padding: 18rpx;
-  border: 1rpx solid var(--ym-line);
-  border-radius: var(--ym-radius-card);
+  margin-bottom: 0;
+  padding: 24rpx 32rpx;
+  border: 0;
+  border-bottom: 1rpx solid var(--ym-line);
+  border-radius: 0;
   background: var(--ym-surface);
 }
 

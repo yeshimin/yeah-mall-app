@@ -30,7 +30,7 @@
 				<view class="region-picker" @click="showRegionPicker">
 				<text v-if="formData.provinceName && formData.cityName && formData.districtName" class="region-text">{{ formData.provinceName }} {{ formData.cityName }} {{ formData.districtName }}</text>
 				<text v-else class="placeholder">请选择所在地区</text>
-				<text class="iconfont arrow-icon">&#xe65f;</text>
+				<AppIcon class="arrow-icon" name="chevron" tone="muted" :size="32" />
 			</view>
 			</view>
 			
@@ -53,7 +53,9 @@
 			<view class="form-item default-item">
 				<text class="label">默认地址</text>
 				<view class="switch-container">
-					<switch :checked="formData.isDefault" @change="onSwitchChange" color="#ff4757" />
+					<view class="default-checkbox" :class="{ 'is-active': formData.isDefault }" @click="toggleDefault">
+						<AppIcon v-if="formData.isDefault" name="check" tone="white" :size="24" />
+					</view>
 				</view>
 			</view>
 		</view>
@@ -92,6 +94,7 @@
 <script setup>
 import { reactive, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
+import AppIcon from '@/components/app-icon.vue'
 import { createAddress, fetchCities, fetchDistricts, fetchProvinces, getAddressDetail, updateAddress } from '../../utils/api.js'
 
 const formData = reactive({
@@ -119,6 +122,7 @@ const tempRegion = reactive({
 })
 
 const isEdit = ref(false)
+const fromOrder = ref(false)
 const showPicker = ref(false)
 const pickerValue = ref([0, 0, 0])
 const provinces = ref([])
@@ -142,8 +146,8 @@ function assignFormData(data) {
   })
 }
 
-function onSwitchChange(event) {
-  formData.isDefault = event.detail.value
+function toggleDefault() {
+  formData.isDefault = !formData.isDefault
 }
 
 function loadAddressDetail(id) {
@@ -194,11 +198,28 @@ function saveAddress() {
   const request = isEdit.value ? updateAddress(addressData) : createAddress(addressData)
 
   request
-    .then(() => {
+    .then((result) => {
       uni.showToast({
         title: isEdit.value ? '更新地址成功' : '添加地址成功',
         icon: 'success'
       })
+
+      const addressId = isEdit.value ? formData.id : result?.data
+      if (fromOrder.value && !isEdit.value && addressId) {
+        uni.setStorageSync('selectedAddress', {
+          id: String(addressId),
+          name: formData.name,
+          phone: formData.contact,
+          address: `${formData.provinceName}${formData.cityName}${formData.districtName}${formData.detailAddress}`,
+          provinceCode: formData.provinceCode,
+          cityCode: formData.cityCode,
+          districtCode: formData.districtCode,
+          isDefault: formData.isDefault
+        })
+        uni.navigateBack({ delta: 2 })
+        return
+      }
+
       uni.navigateBack()
     })
     .catch((error) => {
@@ -210,16 +231,56 @@ function saveAddress() {
     })
 }
 
-function showRegionPicker() {
-  Object.assign(tempRegion, {
-    provinceCode: formData.provinceCode,
-    provinceName: formData.provinceName,
-    cityCode: formData.cityCode,
-    cityName: formData.cityName,
-    districtCode: formData.districtCode,
-    districtName: formData.districtName
-  })
+async function showRegionPicker() {
+  if (formData.provinceCode) {
+    Object.assign(tempRegion, {
+      provinceCode: formData.provinceCode,
+      provinceName: formData.provinceName,
+      cityCode: formData.cityCode,
+      cityName: formData.cityName,
+      districtCode: formData.districtCode,
+      districtName: formData.districtName
+    })
+    await syncPickerByFormData()
+  } else {
+    await assignFirstRegionToPicker()
+  }
   showPicker.value = true
+}
+
+/**
+ * 首次打开地区选择器时，将已加载的第一组省市区作为待确认值。
+ */
+async function assignFirstRegionToPicker() {
+  if (!provinces.value.length) {
+    await fetchProvinceList()
+  }
+
+  const province = provinces.value[0]
+  if (province && !cities.value.length) {
+    await fetchCityList(province.code)
+  }
+
+  const city = cities.value[0]
+  if (city && !districts.value.length) {
+    await fetchDistrictList(city.code)
+  }
+
+  const district = districts.value[0]
+
+  if (!province || !city || !district) {
+    return
+  }
+
+  Object.assign(tempRegion, {
+    provinceCode: province.code,
+    provinceName: province.name,
+    cityCode: city.code,
+    cityName: city.name,
+    districtCode: district.code,
+    districtName: district.name
+  })
+  pickerValue.value = [0, 0, 0]
 }
 
 function hideRegionPicker() {
@@ -344,6 +405,8 @@ function confirmRegion() {
 }
 
 onLoad(async (options = {}) => {
+  fromOrder.value = options.fromOrder === 'true'
+  uni.setNavigationBarTitle({ title: options.id ? '编辑地址' : '新增地址' })
   await fetchProvinceList()
   if (options.id) {
     isEdit.value = true
@@ -564,7 +627,7 @@ onLoad(async (options = {}) => {
 .address-edit {
   min-height: 100vh;
   box-sizing: border-box;
-  padding: 20rpx 24rpx calc(132rpx + env(safe-area-inset-bottom));
+  padding: 0 0 calc(132rpx + env(safe-area-inset-bottom));
   color: var(--ym-ink);
   background: var(--ym-paper);
 }
@@ -572,8 +635,8 @@ onLoad(async (options = {}) => {
 .form-content {
   margin-top: 0;
   overflow: hidden;
-  border: 1rpx solid var(--ym-line);
-  border-radius: var(--ym-radius-card);
+  border: 0;
+  border-radius: 0;
   background: var(--ym-surface);
 }
 
@@ -581,15 +644,18 @@ onLoad(async (options = {}) => {
   position: relative;
   min-height: 96rpx;
   box-sizing: border-box;
-  padding: 20rpx 24rpx;
+  padding: 24rpx 32rpx;
   border-bottom: 0;
+  align-items: stretch;
+  flex-direction: column;
+  gap: 14rpx;
 }
 
 .form-item:not(:last-child)::after {
   position: absolute;
-  right: 24rpx;
+  right: 32rpx;
   bottom: 0;
-  left: 24rpx;
+  left: 32rpx;
   height: 1rpx;
   background: var(--ym-line);
   content: '';
@@ -602,15 +668,48 @@ onLoad(async (options = {}) => {
   color: var(--ym-ink);
 }
 
+.label {
+  width: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.input,
+.textarea,
+.region-picker {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.textarea {
+  min-height: 160rpx;
+  height: 160rpx;
+  padding: 20rpx;
+  line-height: 1.55;
+}
+
+.region-picker {
+  min-height: 72rpx;
+  padding: 0 20rpx;
+  border-radius: 18rpx;
+  background: var(--ym-surface-subtle);
+}
+
+.default-item {
+  align-items: center;
+  flex-direction: row;
+  gap: 20rpx;
+}
+
 .required {
   color: var(--ym-price);
 }
 
 .input,
 .textarea {
-  border-color: var(--ym-line);
-  border-radius: var(--ym-radius-control);
-  background: var(--ym-paper);
+  border-color: transparent;
+  border-radius: 18rpx;
+  background: var(--ym-surface-subtle);
 }
 
 .input:focus,
@@ -623,21 +722,69 @@ onLoad(async (options = {}) => {
 }
 
 .bottom-save-bar {
-  min-height: 112rpx;
+  min-height: 0;
   height: auto;
   box-sizing: border-box;
-  padding: 14rpx 24rpx calc(14rpx + env(safe-area-inset-bottom));
+  padding: 18rpx 24rpx calc(18rpx + env(safe-area-inset-bottom));
   border-top: 1rpx solid var(--ym-line);
   box-shadow: none;
 }
 
 .save-btn {
   width: 100%;
-  height: 80rpx;
+  height: 88rpx;
   color: #fff;
-  border-radius: var(--ym-radius-control);
+  border-radius: 20rpx;
   background: var(--ym-brand);
   box-shadow: none;
-  line-height: 80rpx;
+  line-height: 88rpx;
+}
+
+/* 新增/编辑地址与地址列表共用白色主页面和轻量分隔。 */
+.address-edit {
+  background: var(--ym-surface);
+}
+
+.form-content {
+  padding: 28rpx 32rpx 32rpx;
+  border-bottom: 0;
+}
+
+.form-item {
+  min-height: 0;
+  padding: 0;
+  gap: 12rpx;
+}
+
+.form-item + .form-item {
+  margin-top: 28rpx;
+}
+
+.form-item:not(:last-child)::after {
+  display: none;
+}
+
+.required {
+  margin-right: 4rpx;
+  font-size: 28rpx;
+  line-height: 1;
+}
+
+.default-checkbox {
+  position: relative;
+  display: flex;
+  width: 44rpx;
+  height: 44rpx;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: 1rpx solid var(--ym-line-strong);
+  border-radius: 10rpx;
+  background: #fff;
+}
+
+.default-checkbox.is-active {
+  border-color: var(--ym-brand);
+  background: var(--ym-brand);
 }
 </style>

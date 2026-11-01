@@ -131,7 +131,7 @@ onReachBottom(() => loadProducts())
   gap: 8rpx;
   padding: 32rpx 28rpx;
   color: #fff;
-  background: linear-gradient(135deg, var(--ym-brand-strong), var(--ym-brand));
+  background: var(--ym-brand);
 }
 
 .activity-name {
@@ -145,16 +145,18 @@ onReachBottom(() => loadProducts())
 }
 
 .product-list {
-  padding: 20rpx 24rpx;
+  padding: 0;
+  background: #fff;
 }
 
 .product-card {
   display: flex;
   min-height: 190rpx;
-  margin-bottom: 18rpx;
-  padding: 18rpx;
-  border: 1rpx solid var(--ym-line);
-  border-radius: var(--ym-radius-card);
+  margin-bottom: 0;
+  padding: 24rpx 32rpx;
+  border: 0;
+  border-bottom: 1rpx solid var(--ym-line);
+  border-radius: 0;
   background: var(--ym-surface);
 }
 

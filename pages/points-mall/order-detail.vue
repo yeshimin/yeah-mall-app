@@ -38,7 +38,7 @@
       <view v-if="order.trackingNo"><text>物流公司</text><text>{{ order.deliveryProviderCode }}</text></view>
       <view v-if="order.trackingNo"><text>物流单号</text><text>{{ order.trackingNo }}</text></view>
       <view v-if="order.fulfillmentRemark"><text>履约说明</text><text>{{ order.fulfillmentRemark }}</text></view>
-      <view v-if="order.memberCouponId"><text>优惠券</text><text class="link" @click="openCoupons">已发放，去查看 ›</text></view>
+      <view v-if="order.memberCouponId"><text>优惠券</text><view class="link" @click="openCoupons"><text>已发放，去查看</text><AppIcon name="chevron" tone="brand" :size="24" /></view></view>
     </view>
 
     <view v-if="order.status === POINTS_ORDER_STATUS.PENDING_FULFILLMENT && order.fulfillmentType !== POINTS_FULFILLMENT_TYPE.AUTO_COUPON" class="bottom-bar">
@@ -54,6 +54,7 @@
 <script setup>
 import { reactive, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
+import AppIcon from '@/components/app-icon.vue'
 import { getStoragePreviewUrl } from '@/utils/config.js'
 import { cancelPointsOrder, confirmPointsOrder, fetchPointsOrderDetail } from '@/utils/api.js'
 import {
@@ -122,7 +123,7 @@ onLoad(({ id }) => {
 .page {
   min-height: 100vh;
   box-sizing: border-box;
-  padding: 24rpx 24rpx 164rpx;
+  padding: 0 0 164rpx;
   color: var(--ym-ink);
   background: var(--ym-paper);
 }
@@ -137,20 +138,19 @@ onLoad(({ id }) => {
   gap: 12rpx;
   padding: 36rpx 32rpx;
   color: #fff;
-  border-radius: var(--ym-radius-card);
-  background: linear-gradient(135deg, #7a521d, var(--ym-warning));
+  background: var(--ym-warning);
 }
 
 .status-card.points-status-shipped {
-  background: linear-gradient(135deg, #275861, #3d7a78);
+  background: #3d7a78;
 }
 
 .status-card.points-status-completed {
-  background: linear-gradient(135deg, var(--ym-brand-strong), var(--ym-brand));
+  background: var(--ym-brand);
 }
 
 .status-card.points-status-canceled {
-  background: linear-gradient(135deg, #59645e, #78827c);
+  background: #78827c;
 }
 
 .status-title {
@@ -165,10 +165,10 @@ onLoad(({ id }) => {
 
 .goods-card,
 .info-card {
-  margin-top: 20rpx;
-  padding: 26rpx;
-  border: 1rpx solid var(--ym-line);
-  border-radius: var(--ym-radius-card);
+  margin-top: var(--ym-section-gap);
+  padding: 28rpx 32rpx;
+  border: 0;
+  border-radius: 0;
   background: var(--ym-surface);
 }
 
@@ -236,6 +236,9 @@ onLoad(({ id }) => {
 }
 
 .link {
+  display: flex;
+  align-items: center;
+  gap: 4rpx;
   color: var(--ym-brand) !important;
 }
 

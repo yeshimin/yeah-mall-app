@@ -46,7 +46,8 @@
 		{
 			"path": "pages/profile/points",
 			"style": {
-				"navigationBarTitleText": "我的积分"
+				"navigationBarTitleText": "我的积分",
+				"navigationStyle": "custom"
 			}
 		},
 		{
@@ -83,13 +84,13 @@
 		{
 			"path": "pages/login/index",
 			"style": {
-				"navigationBarTitleText": "登录"
+				"navigationStyle": "custom"
 			}
 		},
 		{
 			"path": "pages/register/index",
 			"style": {
-				"navigationBarTitleText": "注册"
+				"navigationStyle": "custom"
 			}
 		},
 		{
@@ -186,7 +187,7 @@
 		{
 			"path": "pages/profile/edit",
 			"style": {
-				"navigationBarTitleText": "编辑个人信息"
+				"navigationBarTitleText": "个人资料"
 			}
 		},
 		{

@@ -1,5 +1,13 @@
 <template>
 	<view class="review-detail-container">
+		<view v-if="loading" class="review-page-state">评价详情加载中...</view>
+		<view v-else-if="loadError" class="review-page-state">
+			<text>{{ loadError }}</text>
+			<view class="review-state-action" @click="orderId ? loadOrderReviewDetail() : goOrderList()">
+				{{ orderId ? '重新加载' : '返回订单列表' }}
+			</view>
+		</view>
+		<template v-else>
 		<!-- 订单基本信息 -->
 		<view class="order-info">
 			<view class="order-header">
@@ -127,6 +135,7 @@
 		<view class="empty-review" v-if="!orderDetail || !orderDetail.items || orderDetail.items.length === 0">
 			<text class="empty-text">暂无评价信息</text>
 		</view>
+		</template>
 	</view>
 </template>
 
@@ -140,6 +149,8 @@ const orderId = ref('')
 const orderDetail = ref(null)
 const replyingReviewId = ref('')
 const replyDrafts = reactive({})
+const loading = ref(true)
+const loadError = ref('')
 
 function formatTime(timeStr) {
   if (!timeStr) return ''
@@ -181,6 +192,8 @@ function previewImage(images, current) {
 }
 
 function loadOrderReviewDetail() {
+  loading.value = true
+  loadError.value = ''
   uni.showLoading({ title: '加载中...' })
   fetchOrderReviewDetail(orderId.value)
     .then((data) => {
@@ -206,15 +219,18 @@ function loadOrderReviewDetail() {
         })
       }
       uni.hideLoading()
+      loading.value = false
     })
     .catch((error) => {
       uni.hideLoading()
       console.error('获取订单评价详情失败', error)
-      uni.showToast({
-        title: '获取评价详情失败',
-        icon: 'none'
-      })
+      loadError.value = error?.message || '评价详情加载失败，请稍后重试'
+      loading.value = false
     })
+}
+
+function goOrderList() {
+  uni.redirectTo({ url: '/pages/order/list' })
 }
 
 async function submitReply(item) {
@@ -240,11 +256,8 @@ onLoad((options = {}) => {
     orderId.value = options.orderId
     loadOrderReviewDetail()
   } else {
-    uni.showToast({
-      title: '订单参数错误',
-      icon: 'none'
-    })
-    setTimeout(() => uni.navigateBack(), 1500)
+    loading.value = false
+    loadError.value = '订单参数错误，暂时无法查看评价详情'
   }
 })
 </script>
@@ -254,6 +267,26 @@ onLoad((options = {}) => {
 		min-height: 100vh;
 		background-color: #f5f5f5;
 		padding-bottom: 30rpx;
+	}
+
+	.review-page-state {
+		display: flex;
+		min-height: 60vh;
+		align-items: center;
+		justify-content: center;
+		flex-direction: column;
+		gap: 20rpx;
+		padding: 48rpx;
+		color: var(--ym-muted);
+		font-size: 26rpx;
+		text-align: center;
+	}
+
+	.review-state-action {
+		padding: 14rpx 32rpx;
+		border-radius: 999rpx;
+		color: #fff;
+		background: var(--ym-brand);
 	}
 
 	.order-info {
@@ -526,7 +559,7 @@ onLoad((options = {}) => {
 	.review-detail-container {
 		min-height: 100vh;
 		box-sizing: border-box;
-		padding: 24rpx;
+		padding: 0 0 40rpx;
 		background: var(--ym-paper);
 	}
 
@@ -534,10 +567,10 @@ onLoad((options = {}) => {
 	.order-review,
 	.goods-reviews,
 	.empty-review {
-		margin: 0 0 20rpx;
-		padding: 26rpx;
-		border: 1rpx solid var(--ym-line);
-		border-radius: var(--ym-radius-card);
+		margin: 0 0 var(--ym-section-gap);
+		padding: 28rpx 32rpx;
+		border: 0;
+		border-radius: 0;
 		background: var(--ym-surface);
 	}
 

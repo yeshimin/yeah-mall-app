@@ -12,7 +12,7 @@
         <text class="address-detail">{{ address.fullAddress }}</text>
       </template>
       <text v-else class="address-empty">请选择收货地址</text>
-      <text class="arrow">›</text>
+      <AppIcon class="arrow" name="chevron" tone="muted" :size="40" />
     </view>
 
     <view class="order-card">
@@ -51,6 +51,7 @@
 <script setup>
 import { computed, reactive, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
+import AppIcon from '@/components/app-icon.vue'
 import { getStoragePreviewUrl } from '@/utils/config.js'
 import { exchangePointsProduct, fetchPointsMallDetail, fetchPointsMallSkus, fetchPointsOverview, queryAddressList } from '@/utils/api.js'
 import {
@@ -149,7 +150,7 @@ onShow(() => {
 .page {
   min-height: 100vh;
   box-sizing: border-box;
-  padding: 24rpx 24rpx 164rpx;
+  padding: 0 0 164rpx;
   color: var(--ym-ink);
   background: var(--ym-paper);
 }
@@ -162,10 +163,10 @@ onShow(() => {
 .order-card,
 .summary-card,
 .notice {
-  margin-bottom: 20rpx;
-  padding: 28rpx;
-  border: 1rpx solid var(--ym-line);
-  border-radius: var(--ym-radius-card);
+  margin-bottom: var(--ym-section-gap);
+  padding: 28rpx 32rpx;
+  border: 0;
+  border-radius: 0;
   background: var(--ym-surface);
 }
 
@@ -318,7 +319,7 @@ onShow(() => {
   height: 88rpx;
   margin: 0;
   color: #fff;
-  border-radius: var(--ym-radius-control);
+  border-radius: 20rpx;
   background: var(--ym-brand);
   font-size: 28rpx;
   line-height: 88rpx;

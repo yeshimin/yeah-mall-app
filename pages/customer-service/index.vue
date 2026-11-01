@@ -1,231 +1,502 @@
 <template>
-	<view class="page-container">
-		<view class="customer-service-container">
-			<!-- 头部信息 -->
-			<view class="service-header">
-				<view class="shop-info">
-					<image class="shop-avatar" :src="shopInfo.avatar || defaultAvatar60" mode="aspectFill"></image>
-					<view class="shop-details">
-						<text class="shop-name">{{ shopInfo.name || '店铺客服' }}</text>
-					</view>
-				</view>
-			</view>
+  <view class="page-container">
+    <view class="service-conversation-nav">
+      <scroll-view class="conversation-strip" scroll-x :show-scrollbar="false">
+        <view class="conversation-strip-inner">
+          <view
+            v-for="conversation in recentConversations"
+            :key="conversation.id"
+            class="conversation-item"
+            :class="{ active: String(conversation.id) === String(conversationId) }"
+            @click="activateConversation(conversation)"
+          >
+            <view class="conversation-avatar" :class="avatarTone(conversation)">
+              <image
+                v-if="canShowShopLogo(conversation)"
+                :src="previewUrl(conversation.shopLogo)"
+                mode="aspectFill"
+                @error="markShopLogoFailed(conversation)"
+              />
+              <text v-else>{{ shopInitial(conversation.shopName) }}</text>
+            </view>
+            <text>{{ shortShopName(conversation.shopName) }}</text>
+          </view>
+        </view>
+      </scroll-view>
+      <view class="all-conversations" @click="showConversationSheet = true">
+        <AppIcon name="more" tone="muted" :size="36" />
+        <text>全部</text>
+      </view>
+    </view>
 
-			<!-- 聊天内容区域 -->
-			<scroll-view class="chat-content" scroll-y :show-scrollbar="false" ref="chatScroll" @scroll="onScroll" :scroll-into-view="scrollToView">
-				<view class="message-list">
-					<!-- 所有消息，按时间顺序排列 -->
-					<template v-for="(msg, index) in sortedMessages" :key="index">
-						<!-- 客服消息 -->
-						<view v-if="msg.type === 'service'" :id="index === sortedMessages.length - 1 ? 'last-message' : ''" class="message-item service-message">
-							<image class="sender-avatar" :src="merchantInfo.avatar || shopInfo.avatar || defaultAvatar50" mode="aspectFill"></image>
-							<view class="message-wrapper">
-								<view class="nickname-time-wrapper">
-									<text class="sender-nickname">{{ merchantInfo.nickname || shopInfo.name || '店铺客服' }}</text>
-									<text class="message-time">{{ msg.time }}</text>
-								</view>
-								<view class="message-content">
-									<text class="message-text" v-if="!msg.imageUrl">{{ msg.content }}</text>
-									<image v-else class="message-image" :src="msg.imageUrl" mode="aspectFill" @click="previewImage(msg.imageUrl)"></image>
-								</view>
-							</view>
-						</view>
+    <scroll-view class="chat-content" scroll-y :show-scrollbar="false" :scroll-into-view="scrollToView" @scroll="onScroll">
+      <view class="history-tip">{{ loadingMore ? '正在加载...' : (messages.length && hasMore) ? '下滑加载更早消息' : '没有更早消息' }}</view>
+      <view class="message-list">
+        <view
+          v-for="(msg, index) in messages"
+          :id="index === messages.length - 1 ? 'last-message' : ''"
+          :key="msg.key"
+          class="message-item"
+          :class="msg.sender === 'user' ? 'user-message' : 'service-message'"
+        >
+          <view class="message-content" :class="`kind-${msg.kind}`">
+            <text v-if="msg.kind === 'text'" class="message-text">{{ msg.content }}</text>
+            <view v-else-if="msg.kind === 'image'" class="message-image-wrapper" @click="previewImage(msg.url)">
+              <image class="message-image" :src="msg.url" mode="aspectFill" />
+            </view>
+            <video v-else-if="msg.kind === 'video'" class="message-video" :src="msg.url" :controls="true" :show-center-play-btn="true" />
+            <view v-else class="message-file" @click="openFile(msg)">
+              <view class="file-icon">{{ fileBadge(msg.fileName) }}</view>
+              <view class="file-copy">
+                <text>{{ msg.fileName || '附件文件' }}</text>
+                <text>{{ formatFileSize(msg.fileSize) }}</text>
+              </view>
+            </view>
+          </view>
+          <text class="message-time">{{ msg.time }}</text>
+        </view>
+      </view>
+    </scroll-view>
 
-						<!-- 用户消息 -->
-						<view v-else-if="msg.type === 'user'" :id="index === sortedMessages.length - 1 ? 'last-message' : ''" class="message-item user-message">
-							<image class="sender-avatar" :src="userInfo.avatar || defaultAvatar50" mode="aspectFill"></image>
-							<view class="message-wrapper">
-								<view class="nickname-time-wrapper">
-									<text class="message-time">{{ msg.time }}</text>
-									<text class="sender-nickname">{{ userInfo.nickname || '我' }}</text>
-								</view>
-								<view class="message-content">
-									<text class="message-text" v-if="!msg.imageUrl">{{ msg.content }}</text>
-									<image v-else class="message-image" :src="msg.imageUrl" mode="aspectFill" @click="previewImage(msg.imageUrl)"></image>
-								</view>
-							</view>
-						</view>
-					</template>
-				</view>
-			</scroll-view>
-		</view>
+    <view class="input-section">
+      <view v-if="selectedAttachment" class="attachment-preview">
+        <image v-if="selectedAttachment.kind === 'image'" :src="selectedAttachment.path" mode="aspectFill" @click="previewImage(selectedAttachment.path)" />
+        <video v-else-if="selectedAttachment.kind === 'video'" :src="selectedAttachment.path" :controls="true" :show-center-play-btn="true" />
+        <view v-else class="selected-file-icon">{{ fileBadge(selectedAttachment.name) }}</view>
+        <view class="attachment-preview-copy">
+          <text>{{ selectedAttachment.name || attachmentLabel(selectedAttachment.kind) }}</text>
+          <text>{{ selectedAttachment.kind === 'file' ? formatFileSize(selectedAttachment.size) : '准备发送' }}</text>
+        </view>
+        <view class="attachment-clear" @click="clearAttachment">×</view>
+      </view>
 
-		<!-- 输入区域 -->
-		<view class="input-section">
-			<view class="input-container">
-						<textarea 
-							class="message-input" 
-							v-model="inputMessage" 
-							placeholder="请输入您的问题..." 
-							maxlength="255"
-						></textarea>
-						<view class="input-actions">
-							<text class="action-btn" @click="chooseImage">
-								<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-									<path d="M21 19V5C21 3.89543 20.1046 3 19 3H5C3.89543 3 3 3.89543 3 5V19C3 20.1046 3.89543 21 5 21H19C20.1046 21 21 20.1046 21 19Z" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-									<path d="M8.5 13.5L12 17L15.5 13.5" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-									<path d="M12 7V17" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-								</svg>
-							</text>
-							<text v-if="selectedImage" class="action-btn" @click="selectedImage = null">
-								<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-									<path d="M18 6L6 18" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-									<path d="M6 6L18 18" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-								</svg>
-							</text>
-						</view>
-					</view>
-					<!-- 选中图片预览 -->
-					<view v-if="selectedImage" class="image-preview-container">
-						<image class="image-preview" :src="selectedImage" mode="aspectFill" @click="previewImage(selectedImage)"></image>
-						<text class="image-preview-text">点击发送图片</text>
-						<text class="image-preview-clear" @click="selectedImage = null">
-							<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-								<path d="M18 6L6 18" stroke="#999" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-								<path d="M6 6L18 18" stroke="#999" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-							</svg>
-						</text>
-					</view>
-			<button
-				class="send-btn"
-				@click="sendMessage"
-				:loading="sending"
-				:disabled="sending || (!inputMessage.trim() && !selectedImage)"
-			>发送</button>
-		</view>
-	</view>
+      <view class="input-row">
+        <view class="more-button" :class="{ active: showAttachmentPanel }" @click="showAttachmentPanel = !showAttachmentPanel">
+          <AppIcon :name="showAttachmentPanel ? 'minus' : 'plus'" :tone="showAttachmentPanel ? 'white' : 'ink'" :size="36" />
+        </view>
+        <input
+          v-model="inputMessage"
+          class="message-input"
+          placeholder="请输入消息"
+          maxlength="255"
+          confirm-type="send"
+          @confirm="sendMessage"
+        />
+        <button
+          class="send-button"
+          :loading="sending"
+          :disabled="sending || (!inputMessage.trim() && !selectedAttachment)"
+          @click="sendMessage"
+        >发送</button>
+      </view>
+
+      <view v-if="showAttachmentPanel" class="attachment-panel">
+        <view @click="chooseImage"><view class="attachment-icon"><AppIcon name="image" tone="brand" :size="42" /></view><text>图片</text></view>
+        <view @click="chooseVideo"><view class="attachment-icon"><AppIcon name="video" tone="brand" :size="42" /></view><text>视频</text></view>
+        <view @click="chooseFile"><view class="attachment-icon"><AppIcon name="file" tone="brand" :size="42" /></view><text>文件</text></view>
+      </view>
+    </view>
+
+    <view v-if="showConversationSheet" class="sheet-mask" @click="showConversationSheet = false">
+      <view class="conversation-sheet" @click.stop>
+        <view class="sheet-handle" />
+        <view class="sheet-title">
+          <view><text>{{ conversations.length }} 家店铺</text><text>全部店铺会话</text></view>
+          <text @click="showConversationSheet = false">×</text>
+        </view>
+        <view class="conversation-search">
+          <AppIcon name="search" tone="muted" :size="32" />
+          <input :value="conversationKeyword" placeholder="输入店铺名称，实时筛选" @input="handleConversationSearch" />
+          <text v-if="conversationKeyword" class="search-clear" @click="conversationKeyword = ''">×</text>
+        </view>
+        <scroll-view class="conversation-list" scroll-y :show-scrollbar="false">
+          <view
+            v-for="conversation in filteredConversations"
+            :key="conversation.id"
+            class="conversation-row"
+            :class="{ active: String(conversation.id) === String(conversationId) }"
+            @click="activateConversation(conversation)"
+          >
+            <view class="conversation-avatar sheet-avatar" :class="avatarTone(conversation)">
+              <image
+                v-if="canShowShopLogo(conversation)"
+                :src="previewUrl(conversation.shopLogo)"
+                mode="aspectFill"
+                @error="markShopLogoFailed(conversation)"
+              />
+              <text v-else>{{ shopInitial(conversation.shopName) }}</text>
+            </view>
+            <view class="conversation-copy">
+              <text class="conversation-shop-name">{{ conversation.shopName || '店铺客服' }}</text>
+              <text class="conversation-preview">{{ conversation.lastMessage || '暂无消息' }}</text>
+            </view>
+            <text class="conversation-row-time">{{ formatConversationTime(conversation.lastMessageTime) }}</text>
+          </view>
+          <EmptyState
+            v-if="!filteredConversations.length"
+            icon="search"
+            title="没有找到相关店铺"
+            description="换个关键词试试"
+            compact
+          />
+        </scroll-view>
+      </view>
+    </view>
+  </view>
 </template>
 
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
+import AppIcon from '@/components/app-icon.vue'
+import EmptyState from '@/components/empty-state.vue'
 import wsManager from '../../utils/websocket.js'
 import { getToken, getUserId, handleAuthFailure } from '../../utils/auth.js'
 import { BASE_API, STORAGE_UPLOAD_URL, getStoragePreviewUrl } from '../../utils/config.js'
 
-const defaultAvatar50 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAUAAAAFCAYAAACNbyblAAAAHElEQVQI12P4//8/w38GIAXDIBKE0DHxgljNBAAO9TXL0Y4OHwAAAABJRU5ErkJggg=='
-const defaultAvatar60 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAUAAAAFCAYAAACNbyblAAAAHElEQVQI12P4//8/w38GIAXDIBKE0DHxgljNBAAO9TXL0Y4OHwAAAABJRU5ErkJggg=='
-
-const shopInfo = reactive({
-  name: '店铺客服',
-  avatar: '',
-  shopId: '',
-  merchantId: ''
-})
-
-const userInfo = reactive({
-  avatar: '',
-  userId: getUserId() || '',
-  nickname: ''
-})
-
-const merchantInfo = reactive({
-  nickname: '',
-  avatar: ''
-})
-
+const shopInfo = reactive({ name: '店铺客服', avatar: '', shopId: '', merchantId: '' })
+const userInfo = reactive({ avatar: '', userId: getUserId() || '', nickname: '' })
+const merchantInfo = reactive({ nickname: '', avatar: '' })
+const conversations = ref([])
 const messages = ref([])
-const userMessages = ref([])
 const inputMessage = ref('')
-const selectedImage = ref(null)
-const conversationInfo = ref(null)
-const conversationId = ref(null)
+const selectedAttachment = ref(null)
+const conversationId = ref('')
 const currentPage = ref(1)
 const hasMore = ref(true)
 const loadingMore = ref(false)
+const historyLoading = ref(false)
+const historyScrollReady = ref(false)
 const scrollToView = ref('')
 const sending = ref(false)
+const showAttachmentPanel = ref(false)
+const showConversationSheet = ref(false)
+const conversationKeyword = ref('')
+const failedShopLogos = reactive({})
+const MAX_CHAT_ATTACHMENT_SIZE = 50 * 1024 * 1024
 
-const sortedMessages = computed(() => {
-  return [...messages.value, ...userMessages.value].sort((a, b) => {
-    return (a.timestamp || 0) - (b.timestamp || 0)
-  })
+const recentConversations = computed(() => conversations.value.slice(0, 6))
+const filteredConversations = computed(() => {
+  const keyword = normalizeSearchText(conversationKeyword.value)
+  if (!keyword) return conversations.value
+  return conversations.value.filter((item) => normalizeSearchText(item.shopName).includes(keyword))
 })
 
+function normalizeSearchText(value) {
+  return String(value ?? '').trim().toLocaleLowerCase()
+}
+
+function handleConversationSearch(event) {
+  conversationKeyword.value = event?.detail?.value ?? event?.target?.value ?? ''
+}
+
 function request(options) {
-  return new Promise((resolve, reject) => {
-    uni.request({
-      ...options,
-      success: resolve,
-      fail: reject
-    })
-  })
+  return new Promise((resolve, reject) => uni.request({ ...options, success: resolve, fail: reject }))
 }
 
 function uploadFile(options) {
-  return new Promise((resolve, reject) => {
-    uni.uploadFile({
-      ...options,
-      success: resolve,
-      fail: reject
-    })
-  })
+  return new Promise((resolve, reject) => uni.uploadFile({ ...options, success: resolve, fail: reject }))
 }
 
 function buildAuthHeader(includeContentType = false) {
-  const header = {}
-  if (includeContentType) {
-    header['Content-Type'] = 'application/json'
-  }
-
+  const header = includeContentType ? { 'Content-Type': 'application/json' } : {}
   const token = getToken()
-  if (token) {
-    header.Authorization = `Bearer ${token}`
-  }
-
+  if (token) header.Authorization = `Bearer ${token}`
   return header
 }
 
 function ensureAuthenticated() {
-  if (getToken()) {
-    return true
-  }
-
+  if (getToken()) return true
   handleAuthFailure()
   return false
 }
 
+function previewUrl(fileKey) {
+  return fileKey ? (getStoragePreviewUrl(fileKey) || '') : ''
+}
+
+function downloadUrl(fileKey) {
+  return fileKey ? `${BASE_API}/public/storage/download?fileKey=${encodeURIComponent(fileKey)}` : ''
+}
+
+function shortShopName(name) {
+  return name || '店铺客服'
+}
+
+function shopInitial(name) {
+  return String(name || '店').trim().slice(0, 1) || '店'
+}
+
+function conversationKey(conversation) {
+  return String(conversation?.id || conversation?.shopId || conversation?.shopName || '')
+}
+
+function canShowShopLogo(conversation) {
+  return Boolean(conversation?.shopLogo) && !failedShopLogos[conversationKey(conversation)]
+}
+
+function markShopLogoFailed(conversation) {
+  failedShopLogos[conversationKey(conversation)] = true
+}
+
+function avatarTone(conversation) {
+  const source = String(conversation?.shopName || conversation?.shopId || '店')
+  let hash = 0
+  for (let index = 0; index < source.length; index += 1) {
+    hash += source.charCodeAt(index)
+  }
+  return `avatar-tone-${hash % 4}`
+}
+
+function updatePageTitle(name) {
+  uni.setNavigationBarTitle({ title: name || '店铺客服' })
+}
+
 function getCurrentTime() {
   const now = new Date()
-  const hours = String(now.getHours()).padStart(2, '0')
-  const minutes = String(now.getMinutes()).padStart(2, '0')
-  return `${hours}:${minutes}`
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+}
+
+function parseDate(value) {
+  if (!value) return null
+  const normalized = typeof value === 'string' && value.includes(' ') ? value.replace(' ', 'T') : value
+  const date = new Date(normalized)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+function formatMessageTime(value) {
+  const date = parseDate(value)
+  if (!date) return ''
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
+function formatConversationTime(value) {
+  const date = parseDate(value)
+  if (!date) return ''
+  const now = new Date()
+  if (date.toDateString() === now.toDateString()) return formatMessageTime(value)
+  return `${date.getMonth() + 1}/${date.getDate()}`
+}
+
+function formatFileSize(size) {
+  const bytes = Number(size || 0)
+  if (!bytes) return '附件文件'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
+function attachmentLabel(kind) {
+  return kind === 'video' ? '视频' : kind === 'file' ? '文件' : '图片'
+}
+
+function fileBadge(fileName) {
+  const extension = fileExtension(fileName)
+  const badges = {
+    pdf: 'PDF',
+    doc: 'DOC',
+    docx: 'DOC',
+    xls: 'XLS',
+    xlsx: 'XLS',
+    csv: 'CSV',
+    ppt: 'PPT',
+    pptx: 'PPT',
+    txt: 'TXT',
+    md: 'TXT',
+    zip: 'ZIP',
+    rar: 'RAR',
+    '7z': '7Z'
+  }
+  return badges[extension] || 'FILE'
+}
+
+function fileExtension(fileName) {
+  const name = String(fileName || '')
+  return name.includes('.') ? name.split('.').pop().toLowerCase() : ''
+}
+
+function validateAttachmentSize(size) {
+  if (Number(size || 0) <= MAX_CHAT_ATTACHMENT_SIZE) return true
+  uni.showToast({ title: '附件不能超过50MB', icon: 'none' })
+  return false
+}
+
+function parseAttachmentMetadata(content) {
+  try {
+    const result = JSON.parse(content || '{}')
+    return result && typeof result === 'object' ? result : {}
+  } catch (error) {
+    return { fileKey: content }
+  }
+}
+
+function normalizeMessage(msg, senderOverride) {
+  const msgType = Number(msg.msgType ?? msg.type ?? 1)
+  const rawContent = msg.msgContent ?? msg.content ?? ''
+  const metadata = msgType >= 3 ? parseAttachmentMetadata(rawContent) : {}
+  const fileKey = msgType === 2 ? rawContent : metadata.fileKey
+  const createTime = msg.createTime || Date.now()
+  const sender = senderOverride || (Number(msg.msgDirection) === 1 ? 'user' : 'service')
+  const kind = msgType === 2 ? 'image' : msgType === 3 ? 'video' : msgType === 4 ? 'file' : 'text'
+  return {
+    key: String(msg.id ?? msg.messageId ?? `${sender}-${Date.now()}-${Math.random()}`),
+    sender,
+    kind,
+    content: kind === 'text' ? rawContent : '',
+    fileKey,
+    fileName: metadata.fileName || '',
+    fileSize: metadata.fileSize || 0,
+    url: fileKey ? (kind === 'file' ? downloadUrl(fileKey) : previewUrl(fileKey)) : '',
+    time: msg.time || formatMessageTime(createTime) || getCurrentTime(),
+    timestamp: parseDate(createTime)?.getTime() || Date.now()
+  }
+}
+
+function mergeUniqueMessages(items) {
+  const seen = new Set()
+  return items.filter((item) => {
+    const key = String(item.key)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
 }
 
 function scrollToBottom() {
   setTimeout(() => {
     scrollToView.value = 'last-message'
-    nextTick(() => {
-      setTimeout(() => {
-        scrollToView.value = ''
-      }, 100)
-    })
-  }, 800)
+    nextTick(() => setTimeout(() => {
+      scrollToView.value = ''
+      historyScrollReady.value = true
+    }, 100))
+  }, 120)
 }
 
-function previewImage(imageUrl) {
-  uni.previewImage({
-    urls: [imageUrl]
-  })
+function previewImage(url) {
+  if (url) uni.previewImage({ urls: [url], current: url })
 }
 
-function formatMessageTime(createTime) {
-  let normalized = createTime
-  if (typeof normalized === 'string' && normalized.includes(' ')) {
-    normalized = normalized.replace(' ', 'T')
+function clearAttachment() {
+  const previewObjectUrl = selectedAttachment.value?.previewObjectUrl
+  if (previewObjectUrl && typeof URL !== 'undefined') {
+    URL.revokeObjectURL(previewObjectUrl)
   }
+  selectedAttachment.value = null
+}
 
-  const date = new Date(normalized)
-  const hours = String(date.getHours()).padStart(2, '0')
-  const minutes = String(date.getMinutes()).padStart(2, '0')
-  return `${hours}:${minutes}`
+function createBrowserPreviewUrl(file, fallbackPath) {
+  const source = file?.file || file
+  if (typeof URL !== 'undefined' && typeof Blob !== 'undefined' && source instanceof Blob) {
+    return URL.createObjectURL(source)
+  }
+  return fallbackPath
+}
+
+async function loadConversationList() {
+  const res = await request({
+    url: `${BASE_API}/app/csConversation/query`,
+    method: 'GET',
+    header: buildAuthHeader(),
+    data: { current: 1, size: 50 }
+  })
+  if (res.statusCode === 401) {
+    handleAuthFailure()
+    throw new Error('登录状态已失效')
+  }
+  if (res.statusCode !== 200 || !res.data || res.data.code !== 0) throw new Error(res.data?.message || '获取客服会话失败')
+  conversations.value = res.data.data?.records || []
+  return conversations.value
+}
+
+async function initConversation(showLoading = true) {
+  if (!ensureAuthenticated()) throw new Error('未登录')
+  if (!conversationId.value && !shopInfo.shopId) throw new Error('缺少客服会话或店铺信息')
+  if (showLoading) uni.showLoading({ title: '打开会话...' })
+  try {
+    const res = await request({
+      url: `${BASE_API}/app/csConversation/init`,
+      method: 'POST',
+      header: buildAuthHeader(true),
+      data: { conversationId: conversationId.value || undefined, shopId: shopInfo.shopId || undefined }
+    })
+    if (res.statusCode !== 200 || !res.data || res.data.code !== 0) throw new Error(res.data?.message || '初始化会话失败')
+    const data = res.data.data
+    conversationId.value = data.id
+    Object.assign(shopInfo, { name: data.shopName || '店铺客服', avatar: previewUrl(data.shopLogo), shopId: data.shopId, merchantId: data.mchId })
+    updatePageTitle(shopInfo.name)
+    Object.assign(userInfo, { avatar: previewUrl(data.memberAvatar), userId: data.memberId || userInfo.userId, nickname: data.memberNickname || '' })
+    Object.assign(merchantInfo, { nickname: data.mchNickname || '', avatar: previewUrl(data.mchAvatar) })
+    await loadHistoryMessages()
+    return data
+  } finally {
+    if (showLoading) uni.hideLoading()
+  }
+}
+
+async function activateConversation(conversation) {
+  if (!conversation || sending.value) return
+  showConversationSheet.value = false
+  conversationKeyword.value = ''
+  if (String(conversation.id) === String(conversationId.value)) return
+  conversationId.value = conversation.id
+  shopInfo.shopId = conversation.shopId
+  shopInfo.merchantId = conversation.mchId
+  shopInfo.name = conversation.shopName || '店铺客服'
+  shopInfo.avatar = previewUrl(conversation.shopLogo)
+  updatePageTitle(shopInfo.name)
+  clearAttachment()
+  showAttachmentPanel.value = false
+  try {
+    await initConversation()
+    await loadConversationList()
+  } catch (error) {
+    uni.showToast({ title: error?.message || '切换会话失败', icon: 'none' })
+  }
+}
+
+async function loadHistoryMessages(isLoadMore = false, preserveMessages = false) {
+  if (!conversationId.value || historyLoading.value || (isLoadMore && (loadingMore.value || !hasMore.value))) return
+  historyLoading.value = true
+  if (isLoadMore) loadingMore.value = true
+  else {
+    currentPage.value = 1
+    hasMore.value = true
+    if (!preserveMessages) {
+      historyScrollReady.value = false
+      messages.value = []
+    }
+  }
+  const page = isLoadMore ? currentPage.value + 1 : 1
+  try {
+    const res = await request({
+      url: `${BASE_API}/app/csConversation/messages`,
+      method: 'GET',
+      header: buildAuthHeader(),
+      data: { conversationId: conversationId.value, current: page, size: 20 }
+    })
+    if (res.statusCode !== 200 || !res.data || res.data.code !== 0) throw new Error(res.data?.message || '加载历史消息失败')
+    const records = res.data.data?.records || []
+    const normalized = records.slice().reverse().map((msg) => normalizeMessage(msg))
+    messages.value = isLoadMore ? mergeUniqueMessages(normalized.concat(messages.value)) : mergeUniqueMessages(normalized)
+    const responsePage = Number(res.data.data?.current ?? page)
+    const responseSize = Number(res.data.data?.size ?? 20)
+    const responseTotal = Number(res.data.data?.total ?? 0)
+    currentPage.value = responsePage
+    hasMore.value = records.length > 0 && responsePage * responseSize < responseTotal
+    if (!isLoadMore && !preserveMessages) nextTick(scrollToBottom)
+  } catch (error) {
+    uni.showToast({ title: error?.message || '加载消息失败', icon: 'none' })
+  } finally {
+    loadingMore.value = false
+    historyLoading.value = false
+  }
+}
+
+function onScroll(event) {
+  if (historyScrollReady.value && event.detail.scrollTop <= 40 && hasMore.value) loadHistoryMessages(true)
 }
 
 async function sendCustomerServiceMessage(content, type) {
-  if (!ensureAuthenticated()) {
-    throw new Error('请先登录')
-  }
-
   const res = await request({
     url: `${BASE_API}/app/csConversation/sendMessage`,
     method: 'POST',
@@ -234,47 +505,26 @@ async function sendCustomerServiceMessage(content, type) {
       category: 'biz-handle',
       command: 'cs-chat.mem',
       subCmd: 'msg.mem2mch',
-      payload: {
-        conversationId: conversationId.value,
-        content,
-        type
-      }
+      payload: { conversationId: conversationId.value, content, type }
     }
   })
-
   if (res.statusCode === 401) {
     handleAuthFailure()
     throw new Error('登录状态已失效')
   }
-  if (res.statusCode !== 200 || !res.data || res.data.code !== 0) {
-    throw new Error(res.data?.message || '发送失败，请稍后重试')
-  }
+  if (res.statusCode !== 200 || !res.data || res.data.code !== 0) throw new Error(res.data?.message || '发送失败，请稍后重试')
 }
 
 async function sendMessage() {
-  if (sending.value || (!selectedImage.value && !inputMessage.value.trim())) {
-    return
-  }
-
+  if (sending.value || (!inputMessage.value.trim() && !selectedAttachment.value)) return
   sending.value = true
   try {
-    // 首次发送前确保会话已经建立，后续消息只携带会话ID。
-    if (!conversationId.value) {
-      await initConversation()
-    }
-
-    if (selectedImage.value) {
-      await doSendImageMessage()
-    } else {
-      await sendTextMessage()
-    }
+    if (!conversationId.value) await initConversation()
+    if (selectedAttachment.value) await sendAttachmentMessage()
+    else await sendTextMessage()
+    await loadConversationList()
   } catch (error) {
-    if (!error?.handled) {
-      uni.showToast({
-        title: error?.message || '发送失败，请稍后重试',
-        icon: 'none'
-      })
-    }
+    uni.showToast({ title: error?.message || '发送失败，请稍后重试', icon: 'none' })
   } finally {
     sending.value = false
   }
@@ -282,78 +532,47 @@ async function sendMessage() {
 
 async function sendTextMessage() {
   const content = inputMessage.value.trim()
-  if (!content) {
-    return
-  }
-
+  if (!content) return
   await sendCustomerServiceMessage(content, 1)
-
-  // 服务端确认落库后再展示，避免网络异常时产生本地“假消息”。
-  const now = new Date()
-  userMessages.value.push({
-    content,
-    time: getCurrentTime(),
-    timestamp: now.getTime(),
-    type: 'user'
-  })
-  if (inputMessage.value.trim() === content) {
-    inputMessage.value = ''
-  }
-
-  nextTick(() => {
-    scrollToBottom()
-  })
+  messages.value.push(normalizeMessage({ content, type: 1, time: getCurrentTime() }, 'user'))
+  inputMessage.value = ''
+  nextTick(scrollToBottom)
 }
 
-async function doSendImageMessage() {
-  if (!ensureAuthenticated()) {
-    return
+function buildAttachmentContent(fileKey, attachment) {
+  if (attachment.kind === 'image') return fileKey
+  const metadata = {
+    fileKey,
+    fileName: String(attachment.name || attachmentLabel(attachment.kind)).slice(0, 72),
+    fileSize: Number(attachment.size || 0)
   }
+  if (attachment.kind === 'video' && attachment.duration) metadata.duration = Number(attachment.duration)
+  return JSON.stringify(metadata)
+}
 
-  const imagePath = selectedImage.value
-  if (!imagePath) {
-    return
-  }
-
+async function sendAttachmentMessage() {
+  const attachment = selectedAttachment.value
+  if (!attachment?.path) return
+  if (!validateAttachmentSize(attachment.size)) return
   uni.showLoading({ title: '上传中...' })
   try {
     const uploadRes = await uploadFile({
       url: STORAGE_UPLOAD_URL,
-      filePath: imagePath,
+      filePath: attachment.uploadPath || attachment.path,
       name: 'file',
-      header: {
-        Authorization: `Bearer ${getToken()}`
-      }
+      header: { Authorization: `Bearer ${getToken()}` }
     })
-
-    if (uploadRes.statusCode !== 200) {
-      throw new Error(`上传失败: ${uploadRes.statusCode}`)
-    }
-
+    if (uploadRes.statusCode !== 200) throw new Error(`上传失败: ${uploadRes.statusCode}`)
     const response = JSON.parse(uploadRes.data)
-    if (response.code !== 0) {
-      throw new Error(`上传失败: ${response.message || '未知错误'}`)
-    }
-
+    if (response.code !== 0) throw new Error(response.message || '上传失败')
     const fileKey = response.data.fileKey
-    await sendCustomerServiceMessage(fileKey, 2)
-
-    // 上传和消息写入都成功后，再清空选择并展示图片消息。
-    const now = new Date()
-    userMessages.value.push({
-      content: '[图片]',
-      time: getCurrentTime(),
-      timestamp: now.getTime(),
-      imageUrl: getStoragePreviewUrl(fileKey),
-      type: 'user'
-    })
-    if (selectedImage.value === imagePath) {
-      selectedImage.value = null
-    }
-
-    nextTick(() => {
-      scrollToBottom()
-    })
+    const type = attachment.kind === 'image' ? 2 : attachment.kind === 'video' ? 3 : 4
+    const content = buildAttachmentContent(fileKey, attachment)
+    await sendCustomerServiceMessage(content, type)
+    messages.value.push(normalizeMessage({ content, type, time: getCurrentTime() }, 'user'))
+    clearAttachment()
+    showAttachmentPanel.value = false
+    nextTick(scrollToBottom)
   } finally {
     uni.hideLoading()
   }
@@ -365,767 +584,261 @@ function chooseImage() {
     sizeType: ['compressed'],
     sourceType: ['album', 'camera'],
     success: (res) => {
-      selectedImage.value = res.tempFilePaths[0]
-      inputMessage.value = ''
-    },
-    fail: (error) => {
-      console.error('选择图片失败', error)
+      const path = res.tempFilePaths[0]
+      const file = res.tempFiles?.[0] || {}
+      if (!validateAttachmentSize(file.size)) return
+      clearAttachment()
+      selectedAttachment.value = { kind: 'image', path, name: file.name || '图片', size: file.size || 0 }
+      showAttachmentPanel.value = false
     }
   })
 }
 
-async function loadHistoryMessages(isLoadMore = false) {
-  if (!conversationId.value) {
-    console.error('加载历史消息失败: 会话ID为空')
+function chooseVideo() {
+  // H5直接选择视频文件，避免chooseVideo读取和处理大文件造成长时间等待。
+  // #ifdef H5
+  if (typeof uni.chooseFile === 'function') {
+    uni.chooseFile({
+      count: 1,
+      type: 'video',
+      extension: ['mp4', 'mov', 'm4v', 'webm'],
+      success: (res) => {
+        const file = res.tempFiles?.[0]
+        if (!file || !validateAttachmentSize(file.size)) return
+        const uploadPath = res.tempFilePaths?.[0] || file.path || file.tempFilePath
+        const previewPath = createBrowserPreviewUrl(file, uploadPath)
+        clearAttachment()
+        selectedAttachment.value = {
+          kind: 'video',
+          path: previewPath,
+          uploadPath,
+          previewObjectUrl: previewPath !== uploadPath ? previewPath : '',
+          name: file.name || '视频',
+          size: file.size || 0,
+          duration: 0
+        }
+        showAttachmentPanel.value = false
+      }
+    })
     return
   }
+  // #endif
 
-  if (isLoadMore) {
-    if (loadingMore.value || !hasMore.value) {
-      return
-    }
-    loadingMore.value = true
-  } else {
-    currentPage.value = 1
-    hasMore.value = true
-    messages.value = []
-    userMessages.value = []
-    uni.showLoading({ title: '加载历史消息...' })
-  }
-
-  const page = isLoadMore ? currentPage.value + 1 : 1
-  try {
-    const res = await request({
-      url: `${BASE_API}/app/csConversation/messages`,
-      method: 'GET',
-      header: buildAuthHeader(),
-      data: {
-        conversationId: conversationId.value,
-        current: page,
-        size: 20
-      }
-    })
-
-    if (!isLoadMore) {
-      uni.hideLoading()
-    } else {
-      loadingMore.value = false
-    }
-
-    if (res.statusCode !== 200 || res.data.code !== 0) {
-      console.error('加载历史消息失败:', res.data && res.data.message)
-      return
-    }
-
-    const historyMessages = res.data.data.records || []
-    hasMore.value = historyMessages.length >= 20
-    currentPage.value = page
-
-    historyMessages.reverse().forEach((msg) => {
-      const message = {
-        content: msg.msgType === 2 ? '[图片]' : msg.msgContent,
-        time: formatMessageTime(msg.createTime),
-        timestamp: new Date(msg.createTime).getTime(),
-        type: msg.msgDirection === 1 ? 'user' : 'service',
-        imageUrl: msg.msgType === 2 ? getStoragePreviewUrl(msg.msgContent) : null
-      }
-
-      if (msg.msgDirection === 1) {
-        userMessages.value.push(message)
-      } else {
-        messages.value.push(message)
-      }
-    })
-
-    if (!isLoadMore) {
-      nextTick(() => {
-        setTimeout(() => {
-          scrollToBottom()
-        }, 500)
-      })
-    }
-  } catch (error) {
-    if (isLoadMore) {
-      loadingMore.value = false
-    } else {
-      uni.hideLoading()
-    }
-    console.error('请求历史消息失败:', error)
-  }
-}
-
-function onScroll(event) {
-  if (event.detail.scrollTop <= 50 && !loadingMore.value && hasMore.value) {
-    loadHistoryMessages(true)
-  }
-}
-
-async function restoreLatestConversation() {
-  const res = await request({
-    url: `${BASE_API}/app/csConversation/query`,
-    method: 'GET',
-    header: buildAuthHeader(),
-    data: {
-      current: 1,
-      size: 1
+  uni.chooseVideo({
+    sourceType: ['album', 'camera'],
+    compressed: true,
+    success: (res) => {
+      if (!validateAttachmentSize(res.size)) return
+      clearAttachment()
+      selectedAttachment.value = { kind: 'video', path: res.tempFilePath, name: res.name || '视频', size: res.size || 0, duration: res.duration || 0 }
+      showAttachmentPanel.value = false
     }
   })
-
-  if (res.statusCode !== 200 || !res.data || res.data.code !== 0) {
-    throw new Error(res.data?.message || '获取客服会话失败')
-  }
-
-  const latestConversation = res.data.data?.records?.[0]
-  if (!latestConversation) {
-    throw new Error('暂无客服会话，请从商品或订单页面联系商家')
-  }
-
-  // 个人中心等无店铺上下文的入口，默认恢复最近一次客服会话。
-  conversationId.value = latestConversation.id
-  shopInfo.shopId = latestConversation.shopId
-  shopInfo.merchantId = latestConversation.mchId
 }
 
-async function initConversation() {
-  if (!ensureAuthenticated()) {
-    throw new Error('未登录')
+function chooseFile() {
+  const onSuccess = (res) => {
+    const file = res.tempFiles?.[0]
+    if (!file || !validateAttachmentSize(file.size)) return
+    clearAttachment()
+    selectedAttachment.value = { kind: 'file', path: file.path || file.tempFilePath, name: file.name || '附件文件', size: file.size || 0 }
+    showAttachmentPanel.value = false
   }
-
-  if (!conversationId.value && !shopInfo.shopId) {
-    throw new Error('缺少客服会话或店铺信息')
+  if (typeof uni.chooseFile === 'function') {
+    uni.chooseFile({ count: 1, success: onSuccess })
+    return
   }
+  if (typeof wx !== 'undefined' && typeof wx.chooseMessageFile === 'function') {
+    wx.chooseMessageFile({ count: 1, type: 'file', success: onSuccess })
+    return
+  }
+  uni.showToast({ title: '当前平台暂不支持选择文件', icon: 'none' })
+}
 
-  uni.showLoading({ title: '初始化会话...' })
-  try {
-    const res = await request({
-      url: `${BASE_API}/app/csConversation/init`,
-      method: 'POST',
-      header: buildAuthHeader(true),
-      data: {
-        conversationId: conversationId.value || undefined,
-        shopId: shopInfo.shopId || undefined
+function openFile(message) {
+  if (!message.url) return
+  if (typeof window !== 'undefined' && typeof window.open === 'function') {
+    window.open(message.url, '_blank')
+    return
+  }
+  const fileType = fileExtension(message.fileName)
+  uni.showLoading({ title: '正在打开...' })
+  uni.downloadFile({
+    url: message.url,
+    success: (res) => {
+      if (res.statusCode !== 200) {
+        uni.hideLoading()
+        uni.showToast({ title: '文件下载失败', icon: 'none' })
+        return
       }
-    })
-
-    uni.hideLoading()
-    if (res.statusCode !== 200 || res.data.code !== 0) {
-      console.error('初始化会话失败:', res.data && res.data.message)
-      uni.showToast({
-        title: '初始化会话失败，请重试',
-        icon: 'none'
-      })
-      const error = new Error('初始化会话失败')
-      error.handled = true
-      throw error
+      const openOptions = {
+        filePath: res.tempFilePath,
+        showMenu: true,
+        success: () => uni.hideLoading(),
+        fail: () => {
+          uni.hideLoading()
+          handleUnsupportedFile(message, res.tempFilePath)
+        }
+      }
+      if (fileType) openOptions.fileType = fileType
+      uni.openDocument(openOptions)
+    },
+    fail: () => {
+      uni.hideLoading()
+      uni.showToast({ title: '文件下载失败', icon: 'none' })
     }
+  })
+}
 
-    const conversationData = res.data.data
-    conversationInfo.value = conversationData
-    if (!conversationId.value) {
-      conversationId.value = conversationData.id
-    }
-
-    Object.assign(shopInfo, {
-      ...shopInfo,
-      name: conversationData.shopName || '店铺客服',
-      avatar: getStoragePreviewUrl(conversationData.shopLogo),
-      shopId: conversationData.shopId || shopInfo.shopId,
-      merchantId: conversationData.mchId || shopInfo.merchantId
-    })
-
-    Object.assign(userInfo, {
-      ...userInfo,
-      avatar: getStoragePreviewUrl(conversationData.memberAvatar),
-      userId: conversationData.memberId || userInfo.userId,
-      nickname: conversationData.memberNickname || ''
-    })
-
-    Object.assign(merchantInfo, {
-      nickname: conversationData.mchNickname || '',
-      avatar: getStoragePreviewUrl(conversationData.mchAvatar)
-    })
-
-    if (conversationId.value) {
-      await loadHistoryMessages()
-    }
-
-    return conversationData
-  } catch (error) {
-    uni.hideLoading()
-    console.error('请求初始化会话失败:', error)
-    if (!error.handled && error.message !== '未登录') {
-      uni.showToast({
-        title: '网络错误，请检查网络连接',
-        icon: 'none'
-      })
-    }
-    throw error
+function handleUnsupportedFile(message, tempFilePath) {
+  if (typeof wx === 'undefined' || typeof wx.shareFileMessage !== 'function') {
+    uni.showToast({ title: '当前格式不支持预览', icon: 'none' })
+    return
   }
+  uni.showModal({
+    title: '当前格式不支持预览',
+    content: '文件仅下载到微信临时目录，可转发后使用其他应用打开。',
+    confirmText: '转发文件',
+    cancelText: '取消',
+    success: (result) => {
+      if (!result.confirm) return
+      wx.shareFileMessage({
+        filePath: tempFilePath,
+        fileName: message.fileName || '附件文件',
+        fail: () => uni.showToast({ title: '文件转发失败', icon: 'none' })
+      })
+    }
+  })
 }
 
 function handleMerchantMessage(message) {
-  if (message.subCmd !== 'msg.mch2mem') {
-    return
-  }
-
+  if (message.subCmd !== 'msg.mch2mem') return
   const payload = message.payload || {}
-  const hasValidConversationId = conversationId.value && payload.conversationId == conversationId.value
-  const hasValidationFields = payload.shopId && payload.from && payload.to
-
-  let isValidMessage = false
-  if (hasValidationFields) {
-    isValidMessage = payload.shopId == shopInfo.shopId &&
-      payload.from == shopInfo.merchantId &&
-      payload.to == userInfo.userId
-  } else if (hasValidConversationId) {
-    isValidMessage = true
-  }
-
-  if (!isValidMessage) {
+  if (String(payload.conversationId || '') !== String(conversationId.value)) {
+    loadConversationList().catch(() => {})
     return
   }
-
-  messages.value.push({
-    content: payload.type === 2 ? '[图片]' : payload.content,
-    time: getCurrentTime(),
-    timestamp: Date.now(),
-    imageUrl: payload.type === 2 ? getStoragePreviewUrl(payload.content) : null,
-    type: 'service'
-  })
-
-  nextTick(() => {
-    scrollToBottom()
-  })
+  const incomingMessage = normalizeMessage(payload, 'service')
+  if (messages.value.some((item) => String(item.key) === String(incomingMessage.key))) return
+  messages.value.push(incomingMessage)
+  loadConversationList().catch(() => {})
+  nextTick(scrollToBottom)
 }
 
 function handleWebSocketReconnect() {
-  if (conversationId.value) {
-    loadHistoryMessages()
-  }
+  loadConversationList().catch(() => {})
 }
 
 onLoad(async (options = {}) => {
-  if (!ensureAuthenticated()) {
-    return
-  }
-
-  if (options.shopId) {
-    shopInfo.shopId = options.shopId
-  }
-  if (options.mchId) {
-    shopInfo.merchantId = options.mchId
-  }
-  if (options.conversationId) {
-    conversationId.value = options.conversationId
-  }
-
+  if (!ensureAuthenticated()) return
+  if (options.shopId) shopInfo.shopId = options.shopId
+  if (options.mchId) shopInfo.merchantId = options.mchId
+  if (options.conversationId) conversationId.value = options.conversationId
   try {
     if (!conversationId.value && !shopInfo.shopId) {
-      await restoreLatestConversation()
+      const list = await loadConversationList()
+      if (!list.length) throw new Error('暂无客服会话，请从店铺或订单页面联系商家')
+      conversationId.value = list[0].id
+      shopInfo.shopId = list[0].shopId
+      shopInfo.merchantId = list[0].mchId
     }
     await initConversation()
-    nextTick(() => {
-      scrollToBottom()
-    })
+    await loadConversationList()
   } catch (error) {
-    if (!error?.handled && error?.message !== '未登录') {
-      uni.showToast({
-        title: error?.message || '打开客服会话失败',
-        icon: 'none'
-      })
-    }
+    uni.showToast({ title: error?.message || '打开客服会话失败', icon: 'none' })
   }
 })
 
 onMounted(() => {
-  if (!getToken()) {
-    return
-  }
-
-  nextTick(() => {
-    scrollToBottom()
-  })
-  setTimeout(() => {
-    scrollToBottom()
-  }, 1000)
-
+  if (!getToken()) return
   wsManager.on('biz-handle', 'cs-chat.mch', handleMerchantMessage)
   wsManager.onReconnect(handleWebSocketReconnect)
 })
 
 onUnmounted(() => {
-  wsManager.off('biz-handle', 'cs-chat.mch')
+  clearAttachment()
+  wsManager.off('biz-handle', 'cs-chat.mch', handleMerchantMessage)
   wsManager.offReconnect(handleWebSocketReconnect)
 })
 </script>
 
 <style scoped>
-	.page-container {
-		display: flex;
-		flex-direction: column;
-		height: 100vh;
-		width: 100%;
-		background-color: #f5f5f5;
-	}
-
-	.customer-service-container {
-		display: flex;
-		flex-direction: column;
-		flex: 1;
-		overflow: hidden;
-	}
-
-	.input-section {
-		position: relative;
-		z-index: 10;
-	}
-
-	.service-header {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		padding: 20rpx 30rpx;
-		background-color: #fff;
-		border-bottom: 1rpx solid #eee;
-	}
-
-	.shop-info {
-		display: flex;
-		align-items: center;
-	}
-
-	.shop-avatar {
-		width: 60rpx;
-		height: 60rpx;
-		border-radius: 50%;
-		margin-right: 20rpx;
-		background-color: #f0f0f0;
-	}
-
-	.shop-details {
-		flex: 1;
-	}
-
-	.shop-name {
-		font-size: 32rpx;
-		font-weight: bold;
-		margin-bottom: 5rpx;
-	}
-
-	
-
-	.chat-content {
-		flex: 1;
-		padding: 20rpx;
-		min-height: 500rpx;
-		overflow-y: auto;
-	}
-
-	.message-list {
-		width: 100%;
-	}
-
-	
-
-	.message-item {
-					display: flex;
-					margin-bottom: 20rpx;
-					align-items: flex-start;
-				}
-
-					.service-message {
-								flex-direction: row;
-							}
-
-							.user-message {
-								flex-direction: row-reverse;
-								justify-content: flex-start;
-							}
-
-				.sender-avatar {
-					width: 50rpx;
-					height: 50rpx;
-					border-radius: 50%;
-					margin: 0 10rpx;
-					background-color: #f0f0f0;
-				}
-
-				.message-wrapper {
-					max-width: 70%;
-				}
-
-				.nickname-time-wrapper {
-					display: flex;
-					align-items: center;
-					margin-bottom: 8rpx;
-				}
-
-				.service-message .nickname-time-wrapper {
-					justify-content: flex-start;
-				}
-
-				.user-message .nickname-time-wrapper {
-					justify-content: flex-end;
-				}
-
-				.sender-nickname {
-					font-size: 20rpx;
-					color: #999;
-					line-height: 1.2;
-					margin-right: 10rpx;
-				}
-
-				.user-message .sender-nickname {
-					margin-right: 0;
-					margin-left: 10rpx;
-				}
-
-				.service-message .message-time {
-					margin-left: 0;
-				}
-
-				.user-message .message-time {
-					margin-left: 10rpx;
-				}
-
-				.message-time {
-					font-size: 20rpx;
-					color: #999;
-					line-height: 1.2;
-				}
-
-				.user-message .message-time {
-					color: #999;
-				}
-
-				.message-content {
-					word-wrap: break-word;
-				}
-
-				.service-message .message-content {
-						background-color: #fff;
-						border-radius: 0 15rpx 15rpx 15rpx;
-						padding: 15rpx;
-						border: 1rpx solid #eee;
-					}
-
-						.user-message .message-content {
-							background-color: #3cc51f;
-							color: #fff;
-							border-radius: 15rpx 0 15rpx 15rpx;
-							padding: 15rpx;
-						}
-
-				.message-text {
-					font-size: 28rpx;
-					line-height: 1.4;
-					margin-bottom: 8rpx;
-				}
-
-				.message-time {
-					font-size: 20rpx;
-					color: #999;
-					text-align: right;
-				}
-
-			
-					.user-message .sender-nickname {
-						text-align: right;
-					}
-
-					.user-message .message-time {
-							color: #999;
-						}
-					
-					.message-image {
-						width: 200rpx;
-						height: 200rpx;
-						border-radius: 10rpx;
-						margin-bottom: 5rpx;
-					}
-
-	.input-section {
-		display: flex;
-		align-items: flex-end;
-		padding: 10rpx;
-		background-color: #fff;
-		border-top: 1rpx solid #f0f0f0;
-		box-shadow: 0 -2rpx 10rpx rgba(0, 0, 0, 0.05);
-		box-sizing: border-box;
-		width: 100%;
-		max-width: 100%;
-	}
-
-	.input-container {
-		flex: 1;
-		display: flex;
-		align-items: flex-end;
-		background-color: #f8f8f8;
-		border-radius: 28rpx;
-		padding: 12rpx;
-		margin-right: 8rpx;
-		border: 1rpx solid #f0f0f0;
-		transition: all 0.3s ease;
-		box-sizing: border-box;
-		min-width: 0;
-	}
-
-	.input-container:focus-within {
-		border-color: #3cc51f;
-		background-color: #fff;
-	}
-
-	.input-actions {
-		display: flex;
-		align-items: center;
-		margin-left: 8rpx;
-		flex-shrink: 0;
-	}
-
-	.action-btn {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 36rpx;
-		height: 36rpx;
-		border-radius: 50%;
-		background-color: #f0f0f0;
-		transition: all 0.3s ease;
-	}
-
-	.action-btn:hover {
-		background-color: #e0e0e0;
-	}
-
-	.message-input {
-		flex: 1;
-		min-height: 36rpx;
-		max-height: 120rpx;
-		font-size: 26rpx;
-		line-height: 36rpx;
-		padding: 0;
-		background-color: transparent;
-		box-sizing: border-box;
-		min-width: 0;
-	}
-
-	.message-input::placeholder {
-		color: #999;
-		font-size: 24rpx;
-	}
-
-	.send-btn {
-		width: 80rpx;
-		height: 60rpx;
-		background-color: #3cc51f;
-		color: #fff;
-		border-radius: 30rpx;
-		font-size: 24rpx;
-		font-weight: 600;
-		border: none;
-		transition: all 0.3s ease;
-		box-shadow: 0 2rpx 8rpx rgba(60, 197, 31, 0.3);
-		flex-shrink: 0;
-	}
-
-	.send-btn:hover:not(:disabled) {
-		background-color: #36b31a;
-		box-shadow: 0 4rpx 12rpx rgba(60, 197, 31, 0.4);
-	}
-
-	.send-btn:active:not(:disabled) {
-		transform: scale(0.96);
-	}
-
-	.send-btn:disabled {
-					background-color: #f0f0f0;
-					color: #999;
-					box-shadow: none;
-				}
-
-				/* 图片预览样式 */
-				.image-preview-container {
-					margin-top: 10rpx;
-					margin-right: 8rpx;
-					background-color: #f8f8f8;
-					border-radius: 12rpx;
-					padding: 12rpx;
-					display: flex;
-					align-items: center;
-					border: 1rpx solid #f0f0f0;
-					width: calc(100% - 120rpx);
-				}
-
-				.image-preview {
-					width: 80rpx;
-					height: 80rpx;
-					border-radius: 8rpx;
-					margin-right: 12rpx;
-					background-color: #f0f0f0;
-				}
-
-				.image-preview-text {
-					font-size: 24rpx;
-					color: #666;
-					flex: 1;
-				}
-
-				.image-preview-clear {
-					display: flex;
-					align-items: center;
-					justify-content: center;
-					width: 36rpx;
-					height: 36rpx;
-					border-radius: 50%;
-					background-color: #f0f0f0;
-					transition: all 0.3s ease;
-					margin-left: 8rpx;
-				}
-
-				.image-preview-clear:hover {
-					background-color: #e0e0e0;
-				}
-
-	
-
-</style>
-
-<style scoped>
-.page-container {
-  width: 100%;
-  height: 100vh;
-  overflow: hidden;
-  color: var(--ym-ink);
-  background: var(--ym-paper);
-}
-
-.customer-service-container,
-.chat-content {
-  min-width: 0;
-  min-height: 0;
-}
-
-.service-header {
-  min-height: 92rpx;
-  flex: 0 0 auto;
-  box-sizing: border-box;
-  padding: 14rpx 24rpx;
-  border-bottom-color: var(--ym-line);
-}
-
-.shop-info,
-.shop-details {
-  min-width: 0;
-}
-
-.shop-avatar {
-  width: 64rpx;
-  height: 64rpx;
-  flex: 0 0 64rpx;
-  border-radius: 18rpx;
-  background: var(--ym-brand-soft);
-}
-
-.shop-name {
-  display: block;
-  overflow: hidden;
-  color: var(--ym-ink);
-  font-size: 28rpx;
-  line-height: 1.4;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.chat-content {
-  box-sizing: border-box;
-  padding: 24rpx;
-  background: #eef2ef;
-}
-
-.message-wrapper {
-  min-width: 0;
-  max-width: 76%;
-}
-
-.service-message .message-content {
-  border-color: var(--ym-line);
-  border-radius: 6rpx 18rpx 18rpx 18rpx;
-  background: var(--ym-surface);
-}
-
-.user-message .message-content {
-  border-radius: 18rpx 6rpx 18rpx 18rpx;
-  background: var(--ym-brand);
-}
-
-.input-section {
-  display: grid;
-  width: 100%;
-  grid-template-columns: minmax(0, 1fr) 104rpx;
-  align-items: end;
-  gap: 12rpx;
-  box-sizing: border-box;
-  padding: 14rpx 20rpx calc(14rpx + env(safe-area-inset-bottom));
-  border-top: 1rpx solid var(--ym-line);
-  background: var(--ym-surface);
-  box-shadow: none;
-}
-
-.input-container {
-  width: 100%;
-  min-width: 0;
-  min-height: 72rpx;
-  grid-column: 1;
-  grid-row: 1;
-  margin: 0;
-  border-color: var(--ym-line);
-  border-radius: var(--ym-radius-control);
-  background: var(--ym-paper);
-}
-
-.input-container:focus-within {
-  border-color: var(--ym-brand);
-}
-
-.message-input {
-  min-width: 0;
-  min-height: 48rpx;
-  max-height: 120rpx;
-}
-
-.input-actions {
-  flex: 0 0 auto;
-}
-
-.send-btn {
-  width: 104rpx;
-  height: 72rpx;
-  grid-column: 2;
-  grid-row: 1;
-  color: #fff;
-  border-radius: var(--ym-radius-control);
-  background: var(--ym-brand);
-  box-shadow: none;
-}
-
-.send-btn:hover:not(:disabled) {
-  background: var(--ym-brand-strong);
-  box-shadow: none;
-}
-
-.send-btn:disabled {
-  color: var(--ym-muted);
-  background: var(--ym-paper);
-}
-
-.image-preview-container {
-  width: 100%;
-  grid-column: 1 / -1;
-  grid-row: 2;
-  box-sizing: border-box;
-  margin: 0;
-  border-color: var(--ym-line);
-  border-radius: var(--ym-radius-control);
-  background: var(--ym-paper);
-}
+.page-container { display: flex; width: 100%; height: 100vh; overflow: hidden; flex-direction: column; color: var(--ym-ink); background: #eef2ef; }
+.service-conversation-nav { display: grid; width: 100%; height: 164rpx; flex: 0 0 164rpx; grid-template-columns: minmax(0, 1fr) 104rpx; border-bottom: 1rpx solid var(--ym-line); background: #fff; }
+.conversation-strip { width: 100%; min-width: 0; height: 164rpx; white-space: nowrap; }
+.conversation-strip-inner { display: inline-flex; height: 100%; align-items: center; gap: 8rpx; box-sizing: border-box; padding: 16rpx 10rpx 20rpx; }
+.conversation-item { display: inline-flex; width: 112rpx; flex: 0 0 112rpx; align-items: center; flex-direction: column; gap: 8rpx; color: var(--ym-muted); font-size: 20rpx; line-height: 1.25; }
+.conversation-avatar { display: flex; width: 72rpx; height: 72rpx; flex: 0 0 72rpx; align-items: center; justify-content: center; overflow: hidden; box-sizing: border-box; border: 4rpx solid transparent; border-radius: 22rpx; color: #365f4d; background: #dfece5; font-size: 27rpx; font-weight: 700; }
+.conversation-avatar image { width: 100%; height: 100%; }
+.conversation-avatar.avatar-tone-1 { color: #6b5832; background: #f1e7ce; }
+.conversation-avatar.avatar-tone-2 { color: #49606e; background: #e0ebf0; }
+.conversation-avatar.avatar-tone-3 { color: #68516e; background: #ebe3ee; }
+.conversation-item text { display: block; width: 104rpx; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.conversation-item.active { color: var(--ym-brand); font-weight: 700; }
+.conversation-item.active .conversation-avatar { border-color: var(--ym-brand); }
+.all-conversations { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 8rpx; border-left: 1rpx solid var(--ym-line); color: var(--ym-muted); background: #fff; font-size: 20rpx; }
+.more-dots { display: flex; align-items: center; gap: 5rpx; }
+.more-dots text { display: block; width: 7rpx; height: 7rpx; border-radius: 50%; background: currentColor; }
+.chat-content { min-width: 0; min-height: 0; flex: 1; box-sizing: border-box; padding: 0 24rpx 28rpx; }
+.history-tip { padding: 20rpx 0 16rpx; color: #929a95; font-size: 20rpx; text-align: center; }
+.message-list { display: flex; width: 100%; flex-direction: column; gap: 20rpx; }
+.message-item { display: flex; max-width: 76%; flex-direction: column; gap: 8rpx; }
+.service-message { align-self: flex-start; align-items: flex-start; }
+.user-message { align-self: flex-end; align-items: flex-end; }
+.message-content { max-width: 100%; overflow: hidden; box-sizing: border-box; }
+.service-message .message-content { border: 1rpx solid var(--ym-line); border-radius: 6rpx 18rpx 18rpx 18rpx; background: #fff; }
+.user-message .message-content { border-radius: 18rpx 6rpx 18rpx 18rpx; color: #fff; background: var(--ym-brand); }
+.message-text { display: block; padding: 20rpx 24rpx; font-size: 26rpx; line-height: 1.55; word-break: break-all; }
+.message-time { padding: 0 6rpx; color: var(--ym-muted); font-size: 18rpx; line-height: 1; }
+.message-content.kind-image,
+.message-content.kind-video { border: 0; background: transparent; }
+.message-image-wrapper { display: flex; flex-direction: column; }
+.message-image { display: block; width: 264rpx; height: 184rpx; border-radius: 18rpx; background: #e8ece9; }
+.message-video { display: block; width: 360rpx; height: 240rpx; border-radius: 18rpx; background: #101512; }
+.message-file { display: flex; width: 380rpx; min-height: 116rpx; align-items: center; gap: 16rpx; box-sizing: border-box; padding: 18rpx; color: var(--ym-ink); background: #fff; }
+.file-icon, .selected-file-icon { display: flex; width: 64rpx; height: 72rpx; flex: 0 0 64rpx; align-items: center; justify-content: center; border-radius: 10rpx; color: #fff; background: #607b69; font-size: 18rpx; font-weight: 700; }
+.file-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 10rpx; }
+.file-copy text:first-child { overflow: hidden; font-size: 24rpx; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.file-copy text:last-child { color: var(--ym-muted); font-size: 19rpx; }
+.input-section { position: relative; z-index: 10; flex: 0 0 auto; box-sizing: border-box; padding: 14rpx 24rpx calc(24rpx + env(safe-area-inset-bottom)) 20rpx; border-top: 1rpx solid var(--ym-line); background: #fff; }
+.input-row { display: grid; grid-template-columns: 80rpx minmax(0, 1fr) 112rpx; align-items: center; gap: 16rpx; }
+.more-button { display: flex; width: 80rpx; height: 80rpx; align-items: center; justify-content: center; border: 0; border-radius: 12rpx; color: var(--ym-ink-secondary); background: var(--ym-paper); font-size: 40rpx; font-weight: 300; line-height: 1; }
+.more-button.active { color: #fff; background: var(--ym-brand); }
+.message-input { width: 100%; min-width: 0; height: 80rpx; box-sizing: border-box; padding: 0 18rpx; border: 1rpx solid var(--ym-line); border-radius: 12rpx; background: #fff; font-size: 24rpx; line-height: 80rpx; }
+.send-button { width: 112rpx; height: 80rpx; margin: 0; padding: 0; border: 0; border-radius: 16rpx; color: #fff; background: var(--ym-brand); font-size: 22rpx; font-weight: 650; line-height: 80rpx; white-space: nowrap; }
+.send-button::after { border: 0; }
+.send-button[disabled] { color: var(--ym-muted); background: var(--ym-paper); }
+.attachment-panel { position: absolute; z-index: 4; right: 0; bottom: 100%; left: 0; display: grid; grid-template-columns: repeat(3, 1fr); padding: 30rpx 36rpx 36rpx; border-top: 1rpx solid var(--ym-line); background: #fff; box-shadow: 0 -24rpx 56rpx rgba(18,38,29,.07); }
+.attachment-panel > view { display: flex; align-items: center; flex-direction: column; gap: 12rpx; color: var(--ym-muted); font-size: 21rpx; }
+.attachment-icon { display: flex; width: 88rpx; height: 88rpx; align-items: center; justify-content: center; border-radius: 24rpx; color: var(--ym-brand); background: var(--ym-brand-soft); font-size: 26rpx; }
+.video-icon { font-size: 23rpx; }
+.attachment-preview { display: flex; min-height: 104rpx; align-items: center; gap: 16rpx; margin-bottom: 14rpx; box-sizing: border-box; padding: 12rpx; border-radius: 18rpx; background: var(--ym-paper); }
+.attachment-preview > image, .attachment-preview > video { width: 84rpx; height: 84rpx; flex: 0 0 84rpx; border-radius: 12rpx; background: #dfe5e1; }
+.attachment-preview-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 8rpx; }
+.attachment-preview-copy text:first-child { overflow: hidden; font-size: 23rpx; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.attachment-preview-copy text:last-child { color: var(--ym-muted); font-size: 19rpx; }
+.attachment-clear { display: flex; width: 48rpx; height: 48rpx; align-items: center; justify-content: center; color: var(--ym-muted); font-size: 34rpx; }
+.sheet-mask { position: fixed; z-index: 80; inset: 0; display: flex; align-items: flex-end; background: rgba(18,32,25,.34); }
+.conversation-sheet { width: 100%; max-height: 82vh; box-sizing: border-box; padding: 24rpx 0 calc(48rpx + env(safe-area-inset-bottom)); overflow: hidden; border-radius: 40rpx 40rpx 0 0; background: #fff; }
+.sheet-handle { width: 72rpx; height: 8rpx; margin: 0 auto 34rpx; border-radius: 4rpx; background: var(--ym-line); }
+.sheet-title { display: flex; align-items: flex-start; justify-content: space-between; padding: 0 36rpx 30rpx; }
+.sheet-title > view { display: flex; flex-direction: column; gap: 10rpx; }
+.sheet-title > view text:first-child { color: var(--ym-brand); font-size: 18rpx; font-weight: 700; letter-spacing: 1rpx; }
+.sheet-title > view text:last-child { color: var(--ym-ink); font-size: 32rpx; font-weight: 700; }
+.sheet-title > text { display: flex; width: 64rpx; height: 64rpx; align-items: center; justify-content: center; border-radius: 50%; color: var(--ym-muted); background: var(--ym-paper); font-size: 36rpx; font-weight: 400; }
+.conversation-search { display: grid; height: 84rpx; grid-template-columns: 36rpx minmax(0, 1fr) auto; align-items: center; gap: 16rpx; box-sizing: border-box; margin: 0 36rpx 24rpx; padding: 0 20rpx 0 24rpx; border-radius: 20rpx; background: var(--ym-paper); }
+.conversation-search-icon { position: relative; width: 32rpx; height: 32rpx; }
+.conversation-search-icon::before { position: absolute; top: 4rpx; left: 4rpx; width: 17rpx; height: 17rpx; box-sizing: border-box; border: 3rpx solid var(--ym-muted); border-radius: 50%; content: ''; }
+.conversation-search-icon::after { position: absolute; top: 21rpx; left: 20rpx; width: 10rpx; height: 3rpx; border-radius: 2rpx; background: var(--ym-muted); transform: rotate(45deg); transform-origin: left center; content: ''; }
+.conversation-search input { width: 100%; min-width: 0; height: 64rpx; font-size: 20rpx; line-height: 64rpx; }
+.search-clear { display: flex; width: 48rpx; height: 48rpx; align-items: center; justify-content: center; border-radius: 50%; color: var(--ym-muted); background: #e3e8e5; font-size: 26rpx; }
+.conversation-list { max-height: 54vh; }
+.conversation-row { display: flex; min-height: 116rpx; align-items: center; gap: 16rpx; margin: 0 36rpx; padding: 14rpx 0; border-bottom: 1rpx solid var(--ym-line); }
+.conversation-row.active { background: linear-gradient(90deg, transparent, var(--ym-brand-soft), transparent); }
+.sheet-avatar { width: 76rpx; height: 76rpx; flex-basis: 76rpx; border-width: 0; border-radius: 20rpx; }
+.conversation-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 10rpx; }
+.conversation-shop-name { overflow: hidden; color: var(--ym-ink); font-size: 25rpx; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.conversation-preview { overflow: hidden; color: var(--ym-muted); font-size: 21rpx; text-overflow: ellipsis; white-space: nowrap; }
+.conversation-row-time { flex: 0 0 auto; align-self: center; color: var(--ym-muted); font-size: 19rpx; white-space: nowrap; }
+.conversation-empty { display: flex; min-height: 260rpx; align-items: center; justify-content: center; color: var(--ym-muted); font-size: 23rpx; }
 </style>

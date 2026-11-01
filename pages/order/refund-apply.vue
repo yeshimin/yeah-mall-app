@@ -1,324 +1,656 @@
 <template>
-	<view class="refund-apply">
-		<!-- 退款原因 -->
-		<view class="refund-section">
-			<text class="section-title">退款原因</text>
-			<view class="reason-list">
-				<view 
-					v-for="(reason, idx) in refundReasons" 
-					:key="idx"
-					class="reason-item"
-					:class="{ active: selectedReason === reason.value }"
-					@click="selectReason(reason.value)"
-				>
-					<text class="reason-text">{{ reason.label }}</text>
-					<text class="reason-icon" v-if="selectedReason === reason.value">✓</text>
-				</view>
-			</view>
-		</view>
-		
-		<!-- 退款说明 -->
-		<view class="refund-section">
-			<text class="section-title">退款说明</text>
-			<textarea 
-				class="refund-description"
-				v-model="refundDescription"
-				placeholder="请输入退款说明（选填）"
-				placeholder-style="color: #999"
-				maxlength="200"
-			></textarea>
-			<text class="description-count">{{ refundDescription.length }}/200</text>
-		</view>
-		
-		<!-- 提交按钮 -->
-		<view class="submit-section">
-			<button 
-				class="submit-btn"
-				:disabled="!selectedReason"
-				@click="submitRefund"
-			>
-				提交申请
-			</button>
-		</view>
-		
-		<!-- 加载状态 -->
-		<view v-if="loading" class="loading-overlay">
-			<view class="loading-content">
-				<text class="loading-text">处理中...</text>
-			</view>
-		</view>
-	</view>
+  <view class="refund-apply-page">
+    <view v-if="loading" class="page-state">退款信息加载中...</view>
+    <view v-else-if="loadError" class="page-state error-state">
+      <text>{{ loadError }}</text>
+      <button @click="loadOrder">重新加载</button>
+    </view>
+
+    <template v-else>
+      <view v-if="product" class="product-summary">
+        <image class="product-image" :src="productImage" mode="aspectFill" />
+        <view class="product-copy">
+          <text class="product-name">{{ product.spuName }}</text>
+          <text class="product-spec">{{ productSpec }}</text>
+          <view class="product-meta">
+            <text>共 {{ totalQuantity }} 件商品</text>
+            <text class="refund-amount">可退款 ¥{{ refundableAmount }}</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="form-section">
+        <view class="section-title">退款信息</view>
+        <view class="form-row static-row">
+          <text>退款方式</text>
+          <text class="form-value">仅退款</text>
+        </view>
+        <view class="form-row picker-row" @click="reasonSheetVisible = true">
+          <text>退款原因 <text class="required">*</text></text>
+          <view>
+            <text :class="selectedReason ? 'form-value' : 'placeholder'">
+              {{ selectedReason || '请选择退款原因' }}
+            </text>
+            <AppIcon name="chevron" tone="muted" :size="28" />
+          </view>
+        </view>
+      </view>
+
+      <view class="form-section description-section">
+        <view class="field-heading">
+          <text>补充说明</text>
+          <text>选填</text>
+        </view>
+        <view class="textarea-shell">
+          <textarea
+            v-model="description"
+            maxlength="500"
+            placeholder="请补充说明退款原因，便于商家处理"
+            placeholder-class="placeholder"
+          />
+          <text>{{ description.length }}/500</text>
+        </view>
+
+        <view class="field-heading evidence-heading">
+          <text>退款凭证</text>
+          <text>选填，最多 6 张</text>
+        </view>
+        <view class="image-grid">
+          <view v-for="(image, index) in images" :key="image.id" class="image-item">
+            <image :src="image.localPath" mode="aspectFill" @click="previewImage(index)" />
+            <view v-if="!image.uploading" class="image-remove" @click="removeImage(index)">×</view>
+            <view v-if="image.uploading" class="image-uploading">上传中</view>
+          </view>
+          <view v-if="images.length < 6" class="image-add" @click="chooseImages">
+            <view class="plus-icon" />
+            <text>添加图片</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="submit-placeholder" />
+      <view class="submit-bar">
+        <button :disabled="submitting || uploadingCount > 0" @click="submitRefund">
+          {{ submitButtonText }}
+        </button>
+      </view>
+
+      <view v-if="reasonSheetVisible" class="sheet-mask" @click="reasonSheetVisible = false">
+        <view class="reason-sheet" @click.stop>
+          <view class="sheet-handle" />
+          <view class="sheet-header">
+            <text>选择退款原因</text>
+            <view class="sheet-close" @click="reasonSheetVisible = false">×</view>
+          </view>
+          <scroll-view scroll-y class="reason-options">
+            <view
+              v-for="reason in refundReasons"
+              :key="reason"
+              class="reason-option"
+              :class="{ active: selectedReason === reason }"
+              @click="selectReason(reason)"
+            >
+              <text>{{ reason }}</text>
+              <AppIcon v-if="selectedReason === reason" name="check" tone="brand" :size="32" />
+            </view>
+          </scroll-view>
+        </view>
+      </view>
+    </template>
+  </view>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
-import { applyRefund } from '../../utils/api.js'
+import AppIcon from '@/components/app-icon.vue'
+import { applyRefund, fetchOrderDetail, uploadImage } from '@/utils/api.js'
+import { getStoragePreviewUrl } from '@/utils/config.js'
 
-const orderId = ref('')
-const loading = ref(false)
-const selectedReason = ref('')
-const refundDescription = ref('')
 const refundReasons = [
-  { label: '不想要了', value: '不想要了' },
-  { label: '拍错了', value: '拍错了' },
-  { label: '多拍了', value: '多拍了' },
-  { label: '商品无货', value: '商品无货' },
-  { label: '商品信息与描述不符', value: '商品信息与描述不符' },
-  { label: '商品质量问题', value: '商品质量问题' },
-  { label: '商家发错货', value: '商家发错货' },
-  { label: '物流问题', value: '物流问题' },
-  { label: '其他原因', value: '其他原因' }
+  '不想要了',
+  '拍错了',
+  '多拍了',
+  '商品无货',
+  '商品信息与描述不符',
+  '商品质量问题',
+  '商家发错货',
+  '物流问题',
+  '其他原因'
 ]
 
+const orderId = ref('')
+const order = ref({})
+const products = ref([])
+const selectedReason = ref('')
+const description = ref('')
+const images = ref([])
+const loading = ref(true)
+const loadError = ref('')
+const submitting = ref(false)
+const uploadingCount = ref(0)
+const reasonSheetVisible = ref(false)
+
+const product = computed(() => products.value[0] || null)
+const productImage = computed(() => getStoragePreviewUrl(product.value?.spuMainImage) || '/static/logo.png')
+const productSpec = computed(() => {
+  const item = product.value
+  if (!item) return ''
+  if (Array.isArray(item.specs) && item.specs.length > 0) {
+    return item.specs.map((spec) => `${spec.specName}: ${spec.optName}`).join(' | ')
+  }
+  return item.skuName || '默认规格'
+})
+const refundableAmount = computed(() => {
+  const value = order.value.payAmount ?? order.value.finalAmount ?? order.value.totalAmount ?? 0
+  return Number(value || 0).toFixed(2)
+})
+const totalQuantity = computed(() => products.value.reduce(
+  (total, item) => total + Number(item.quantity || 0), 0
+))
+const isReapply = computed(() => String(order.value.refundStatus || '') === '4')
+const submitButtonText = computed(() => {
+  if (submitting.value) return '提交中...'
+  if (uploadingCount.value > 0) return '图片上传中...'
+  return isReapply.value ? '重新提交申请' : '提交申请'
+})
 function selectReason(reason) {
   selectedReason.value = reason
+  reasonSheetVisible.value = false
 }
 
-async function submitRefund() {
-  if (!selectedReason.value) {
-    uni.showToast({
-      title: '请选择退款原因',
-      icon: 'none'
-    })
-    return
-  }
+function chooseImages() {
+  uni.chooseImage({
+    count: 6 - images.value.length,
+    sizeType: ['compressed'],
+    sourceType: ['album', 'camera'],
+    success: async (result) => {
+      const batchId = Date.now()
+      const selected = (result.tempFilePaths || []).map((localPath, index) => ({
+        id: `${batchId}-${index}`,
+        localPath,
+        fileKey: '',
+        uploading: true
+      }))
+      images.value.push(...selected)
+      uploadingCount.value += selected.length
+      await Promise.all(selected.map(async (image) => {
+        try {
+          const fileKey = await uploadImage(image.localPath)
+          const tracked = images.value.find((item) => item.id === image.id)
+          if (tracked) tracked.fileKey = fileKey
+        } catch (error) {
+          images.value = images.value.filter((item) => item.id !== image.id)
+          uni.showToast({ title: error?.message || '图片上传失败', icon: 'none' })
+        } finally {
+          const tracked = images.value.find((item) => item.id === image.id)
+          if (tracked) tracked.uploading = false
+          uploadingCount.value -= 1
+        }
+      }))
+    }
+  })
+}
 
+function removeImage(index) {
+  if (images.value[index]?.uploading) return
+  images.value.splice(index, 1)
+}
+
+function previewImage(index) {
+  const urls = images.value.map((image) => image.localPath)
+  uni.previewImage({
+    current: urls[index],
+    urls
+  })
+}
+
+async function loadOrder() {
   if (!orderId.value) {
-    uni.showToast({
-      title: '订单信息错误',
-      icon: 'none'
-    })
+    loading.value = false
+    loadError.value = '订单参数错误'
     return
   }
 
   loading.value = true
+  loadError.value = ''
   try {
-    await applyRefund(orderId.value, selectedReason.value + (refundDescription.value ? `：${refundDescription.value}` : ''))
-    uni.showToast({
-      title: '退款申请已提交',
-      icon: 'success'
-    })
-
-    setTimeout(() => {
-      uni.redirectTo({
-        url: '/pages/order/list'
-      })
-    }, 1500)
+    const data = await fetchOrderDetail(orderId.value)
+    order.value = data?.order || {}
+    products.value = data?.shopProducts || []
+    selectedReason.value = order.value.refundApplyReason || ''
+    description.value = order.value.refundApplyDescription || ''
+    images.value = (data?.refundImages || []).map((fileKey, index) => ({
+      id: `saved-${index}-${fileKey}`,
+      localPath: getStoragePreviewUrl(fileKey),
+      fileKey,
+      uploading: false
+    }))
   } catch (error) {
-    console.error('申请退款失败:', error)
-    uni.showToast({
-      title: error.message || '申请退款失败',
-      icon: 'none'
-    })
+    loadError.value = error?.message || '退款信息加载失败，请稍后重试'
   } finally {
     loading.value = false
   }
 }
 
-onLoad((options = {}) => {
-  if (options.orderId) {
-    orderId.value = options.orderId
+async function submitRefund() {
+  if (!selectedReason.value) {
+    uni.showToast({ title: '请选择退款原因', icon: 'none' })
+    return
   }
+  if (uploadingCount.value > 0 || images.value.some((image) => !image.fileKey)) {
+    uni.showToast({ title: '请等待图片上传完成', icon: 'none' })
+    return
+  }
+
+  submitting.value = true
+  try {
+    await applyRefund({
+      orderId: orderId.value,
+      reason: selectedReason.value,
+      description: description.value.trim(),
+      images: images.value.map((image) => image.fileKey)
+    })
+    uni.showToast({ title: isReapply.value ? '退款申请已重新提交' : '退款申请已提交', icon: 'success' })
+    setTimeout(() => {
+      uni.redirectTo({ url: `/pages/order/refund-detail?orderId=${encodeURIComponent(orderId.value)}` })
+    }, 800)
+  } catch (error) {
+    uni.showToast({ title: error?.message || '申请退款失败', icon: 'none' })
+  } finally {
+    submitting.value = false
+  }
+}
+
+onLoad((options = {}) => {
+  orderId.value = options.orderId || ''
+  loadOrder()
 })
 </script>
 
 <style scoped>
-	/* 页面容器 */
-	.refund-apply {
-		background-color: #f8f8f8;
-		min-height: 100vh;
-	}
-	
-
-	
-	/* 退款原因 */
-	.refund-section {
-		background-color: #fff;
-		padding: 20rpx;
-		margin-bottom: 20rpx;
-		margin-top: 20rpx;
-	}
-	
-	.section-title {
-		font-size: 28rpx;
-		font-weight: 500;
-		color: #333;
-		margin-bottom: 20rpx;
-	}
-	
-	.reason-list {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 15rpx;
-	}
-	
-	.reason-item {
-		flex: none;
-		padding: 15rpx 25rpx;
-		border: 1rpx solid #ddd;
-		border-radius: 30rpx;
-		font-size: 26rpx;
-		color: #666;
-		background-color: #fff;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		min-width: 180rpx;
-		text-align: center;
-	}
-	
-	.reason-item.active {
-		border-color: #3cc51f;
-		color: #3cc51f;
-		background-color: #f0f9ff;
-	}
-	
-	.reason-icon {
-		margin-left: 10rpx;
-		font-size: 20rpx;
-		font-weight: bold;
-	}
-	
-	/* 退款说明 */
-	.refund-description {
-		width: 100%;
-		height: 150rpx;
-		border: 1rpx solid #ddd;
-		border-radius: 8rpx;
-		padding: 15rpx;
-		font-size: 26rpx;
-		color: #333;
-		background-color: #f9f9f9;
-		resize: none;
-		box-sizing: border-box;
-	}
-	
-	.description-count {
-		font-size: 24rpx;
-		color: #999;
-		text-align: right;
-		margin-top: 10rpx;
-	}
-	
-	/* 提交按钮 */
-	.submit-section {
-		padding: 30rpx 20rpx;
-		background-color: #fff;
-		margin-top: 30rpx;
-	}
-	
-	.submit-btn {
-		width: 100%;
-		height: 90rpx;
-		line-height: 90rpx;
-		background-color: #3cc51f;
-		color: #fff;
-		font-size: 32rpx;
-		border: none;
-		border-radius: 45rpx;
-	}
-	
-	.submit-btn:disabled {
-		background-color: #ccc;
-	}
-	
-	/* 加载状态 */
-	.loading-overlay {
-		position: fixed;
-		top: 0;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		background-color: rgba(0, 0, 0, 0.5);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 999;
-	}
-	
-	.loading-content {
-		background-color: #fff;
-		padding: 30rpx 50rpx;
-		border-radius: 12rpx;
-		box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.15);
-	}
-	
-	.loading-text {
-		font-size: 28rpx;
-		color: #333;
-	}
-	
-	/* 适配不同屏幕 */
-	@media (max-width: 375px) {
-		.reason-item {
-			min-width: 160rpx;
-			font-size: 24rpx;
-			padding: 12rpx 20rpx;
-		}
-	}
-</style>
-
-<style scoped>
-.refund-apply {
+.refund-apply-page {
   min-height: 100vh;
   box-sizing: border-box;
-  padding: 20rpx 24rpx 40rpx;
   color: var(--ym-ink);
   background: var(--ym-paper);
 }
 
-.refund-section,
-.submit-section {
-  margin: 0 0 18rpx;
-  padding: 24rpx;
-  border: 1rpx solid var(--ym-line);
-  border-radius: var(--ym-radius-card);
-  background: var(--ym-surface);
+.page-state {
+  display: flex;
+  min-height: 100vh;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 24rpx;
+  padding: 40rpx;
+  color: var(--ym-muted);
+  text-align: center;
+  background: #fff;
 }
 
-.section-title,
-.refund-description,
-.loading-text {
+.error-state button {
+  height: 72rpx;
+  padding: 0 32rpx;
+  line-height: 72rpx;
+  border: 0;
+  border-radius: var(--ym-radius-control);
+  color: #fff;
+  background: var(--ym-brand);
+  font-size: 25rpx;
+}
+
+.product-summary {
+  display: flex;
+  gap: 22rpx;
+  padding: 30rpx 32rpx;
+  background: #fff;
+}
+
+.product-image {
+  width: 148rpx;
+  height: 148rpx;
+  flex: 0 0 148rpx;
+  border-radius: 16rpx;
+  background: var(--ym-surface-subtle);
+}
+
+.product-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  justify-content: center;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.product-name,
+.product-spec {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.product-name {
   color: var(--ym-ink);
+  font-size: 28rpx;
+  font-weight: 700;
 }
 
-.reason-item {
+.product-spec {
+  color: var(--ym-muted);
+  font-size: 23rpx;
+}
+
+.product-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  color: var(--ym-muted);
+  font-size: 22rpx;
+}
+
+.refund-amount {
+  color: var(--ym-price);
+  font-size: 26rpx;
+  font-weight: 700;
+}
+
+.form-section {
+  margin-top: var(--ym-section-gap);
+  padding: 28rpx 32rpx;
+  background: #fff;
+}
+
+.section-title {
+  margin-bottom: 14rpx;
+  font-size: 29rpx;
+  font-weight: 700;
+}
+
+.form-row {
+  display: flex;
+  min-height: 88rpx;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24rpx;
   color: var(--ym-ink-secondary);
-  border-color: var(--ym-line-strong);
-  border-radius: var(--ym-radius-control);
-  background: var(--ym-surface);
+  font-size: 26rpx;
 }
 
-.reason-item.active {
-  color: var(--ym-brand);
-  border-color: var(--ym-brand);
-  background: var(--ym-brand-soft);
+.static-row {
+  border-bottom: 1rpx solid var(--ym-line);
 }
 
-.refund-description {
-  border-color: var(--ym-line);
-  border-radius: var(--ym-radius-control);
-  background: var(--ym-paper);
+.picker-row > view {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8rpx;
 }
 
-.description-count {
+.picker-row {
+  cursor: pointer;
+}
+
+.form-value {
+  overflow: hidden;
+  color: var(--ym-ink);
+  text-align: right;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.required {
+  color: var(--ym-price);
+}
+
+.placeholder {
   color: var(--ym-muted);
 }
 
-.submit-btn {
-  height: 80rpx;
-  color: #fff;
-  border-radius: var(--ym-radius-control);
+.description-section {
+  padding-bottom: 34rpx;
+}
+
+.field-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.field-heading text:first-child {
+  color: var(--ym-ink-secondary);
+  font-size: 26rpx;
+  font-weight: 600;
+}
+
+.field-heading text:last-child {
+  color: var(--ym-muted);
+  font-size: 21rpx;
+}
+
+.textarea-shell {
+  position: relative;
+  margin-top: 16rpx;
+}
+
+.textarea-shell textarea {
+  width: 100%;
+  min-height: 220rpx;
+  box-sizing: border-box;
+  padding: 20rpx 20rpx 48rpx;
+  border-radius: 18rpx;
+  color: var(--ym-ink-secondary);
+  background: var(--ym-surface-subtle);
+  font-size: 27rpx;
+  line-height: 1.6;
+}
+
+.textarea-shell > text {
+  position: absolute;
+  right: 18rpx;
+  bottom: 14rpx;
+  color: var(--ym-muted);
+  font-size: 21rpx;
+}
+
+.evidence-heading {
+  margin-top: 30rpx;
+}
+
+.image-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16rpx;
+  margin-top: 16rpx;
+}
+
+.image-item,
+.image-add {
+  position: relative;
+  height: 150rpx;
+  overflow: hidden;
+  border-radius: 14rpx;
+}
+
+.image-item image {
+  width: 100%;
+  height: 100%;
+  background: var(--ym-surface-subtle);
+}
+
+.image-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 10rpx;
+  box-sizing: border-box;
+  color: var(--ym-brand);
+  border: 1rpx dashed var(--ym-line-strong);
+  background: var(--ym-surface-subtle);
+  font-size: 21rpx;
+}
+
+.plus-icon {
+  position: relative;
+  width: 34rpx;
+  height: 34rpx;
+}
+
+.plus-icon::before,
+.plus-icon::after {
+  position: absolute;
+  top: 16rpx;
+  left: 5rpx;
+  width: 24rpx;
+  height: 2rpx;
+  border-radius: 2rpx;
   background: var(--ym-brand);
-  line-height: 80rpx;
+  content: '';
 }
 
-.submit-btn:disabled {
-  background: #aeb9b2;
+.plus-icon::after {
+  transform: rotate(90deg);
 }
 
-.loading-content {
-  border-radius: var(--ym-radius-card);
+.image-remove {
+  position: absolute;
+  top: 5rpx;
+  right: 5rpx;
+  display: flex;
+  width: 38rpx;
+  height: 38rpx;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(16, 31, 24, 0.64);
+}
+
+.image-uploading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: rgba(16, 31, 24, 0.48);
+  font-size: 22rpx;
+}
+
+.submit-placeholder {
+  height: 148rpx;
+  height: calc(148rpx + env(safe-area-inset-bottom));
+}
+
+.submit-bar {
+  position: fixed;
+  z-index: 20;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 14rpx 24rpx calc(14rpx + env(safe-area-inset-bottom));
+  border-top: 1rpx solid var(--ym-line);
+  background: rgba(255, 255, 255, 0.98);
+}
+
+.submit-bar button {
+  width: 100%;
+  height: 88rpx;
+  margin: 0;
+  line-height: 88rpx;
+  border: 0;
+  border-radius: 20rpx;
+  color: #fff;
+  background: var(--ym-brand);
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.submit-bar button[disabled] {
+  color: #fff;
+  background: #aebbb4;
+}
+
+.sheet-mask {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(13, 23, 19, 0.42);
+}
+
+.reason-sheet {
+  width: 100%;
+  max-height: 76vh;
+  box-sizing: border-box;
+  padding: 12rpx 32rpx calc(28rpx + env(safe-area-inset-bottom));
+  border-radius: 30rpx 30rpx 0 0;
+  background: #fff;
+}
+
+.sheet-handle {
+  width: 68rpx;
+  height: 7rpx;
+  margin: 0 auto 18rpx;
+  border-radius: 7rpx;
+  background: var(--ym-line-strong);
+}
+
+.sheet-header {
+  display: flex;
+  min-height: 72rpx;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sheet-header > text {
+  color: var(--ym-ink);
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
+.sheet-close {
+  display: flex;
+  width: 56rpx;
+  height: 56rpx;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: var(--ym-muted);
+  background: var(--ym-surface-subtle);
+  font-size: 32rpx;
+}
+
+.reason-options {
+  max-height: 620rpx;
+}
+
+.reason-option {
+  display: flex;
+  min-height: 86rpx;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1rpx solid var(--ym-line);
+  color: var(--ym-ink-secondary);
+  font-size: 26rpx;
+}
+
+.reason-option:last-child {
+  border-bottom: 0;
+}
+
+.reason-option.active {
+  color: var(--ym-brand);
+  font-weight: 600;
+}
+
+button::after {
+  border: 0;
 }
 </style>

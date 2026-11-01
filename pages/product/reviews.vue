@@ -1,57 +1,34 @@
 <template>
-	<view class="reviews-container">
-		<!-- 评价统计头部 -->
-		<view class="reviews-header">
-			<view class="tags-row">
-				<view 
-					class="tag-item" 
-					:class="{ active: currentType === 'all' }"
-					@click="switchType('all')"
-				>全部 {{ total == null ? '--' : total }}</view>
-				<view 
-					class="tag-item" 
-					:class="{ active: currentType === 'pic' }"
-					@click="switchType('pic')"
-				>有图 {{ picCount == null ? '--' : picCount }}</view>
-				<view 
-					class="tag-item" 
-					:class="{ active: currentType === 'good' }"
-					@click="switchType('good')"
-				>好评 {{ goodCount == null ? '--' : goodCount }}</view>
+	<view class="reviews-container" :class="{ 'is-empty': !loading && !list.length }">
+		<view class="review-summary">
+			<view class="review-rate">
+				<text class="review-rate-value">{{ goodRate == null ? '--' : goodRate }}<text v-if="goodRate != null">%</text></text>
+				<text>好评率</text>
 			</view>
+			<view class="review-stat"><text>{{ allCount == null ? '--' : allCount }}</text><text>全部评价</text></view>
+			<view class="review-stat"><text>{{ picCount == null ? '--' : picCount }}</text><text>有图评价</text></view>
 		</view>
 
-		<!-- 评价列表 -->
-		<scroll-view 
-			scroll-y 
-			class="reviews-list" 
-			:scroll-into-view="scrollToReviewId"
-			@scrolltolower="loadMore"
-		>
-			<view :id="`review-${item.id}`" class="review-item" v-for="(item, index) in list" :key="index">
+		<view class="review-filter">
+			<view
+				v-for="item in filterOptions"
+				:key="item.value"
+				class="filter-item"
+				:class="{ active: currentType === item.value }"
+				@click="switchType(item.value)"
+			>{{ item.label }}</view>
+		</view>
+
+		<view class="reviews-list">
+			<view class="review-item" v-for="(item, index) in list" :key="item.id">
 				<view class="user-info">
-					<image 
-						class="avatar" 
-						:src="item.userAvatar || '/static/logo.png'" 
-						mode="aspectFill"
-					></image>
-					<view class="user-detail">
-						<text class="nickname">{{ item.userName || '匿名用户' }}</text>
-						<view class="stars">
-							<text 
-								v-for="n in 5" 
-								:key="n" 
-								class="star-icon" 
-								:class="{ active: n <= item.rate }"
-							>★</text>
-						</view>
-					</view>
-					<text class="time">{{ item.createTime }}</text>
-				</view>
+					<image class="avatar" :src="item.userAvatar || '/static/logo.png'" mode="aspectFill"></image>
+					<text class="nickname">{{ item.userName || '匿名用户' }}</text>
+					<text class="time">{{ formatDate(item.createTime) }}</text>
+			</view>
+				<view class="stars"><text v-for="n in 5" :key="n" class="star-icon" :class="{ active: n <= item.rate }">★</text></view>
 				
-				<view class="review-content">
-					<text>{{ item.content || '此用户没有填写评价。' }}</text>
-				</view>
+				<view class="review-content">{{ item.content || '此用户没有填写评价。' }}</view>
 				
 				<view class="review-images" v-if="item.images && item.images.length">
 					<view
@@ -68,55 +45,52 @@
 					</view>
 				</view>
 				
-				<view class="sku-info" v-if="item.skuInfo">
-					<text>{{ item.skuInfo }}</text>
-				</view>
-
 				<view class="review-replies" v-if="item.replies && item.replies.length">
-					<view v-for="reply in item.replies" :key="reply.id" class="review-reply-item">
-						<text class="reply-label">{{ reply.senderType === 1 ? '买家回复：' : '商家回复：' }}</text>
-						<text class="reply-content">{{ reply.content }}</text>
-						<text class="reply-time">{{ reply.updateTime || reply.createTime }}</text>
+					<view v-for="reply in item.replies" :key="reply.id" class="review-reply-item" :class="String(reply.senderType) === '1' ? 'buyer' : 'merchant'">
+						<view class="reply-copy"><text class="reply-label">{{ reply.senderType === 1 ? '买家回复：' : '商家回复：' }}</text><text class="reply-content">{{ reply.content }}</text></view>
+						<text class="reply-time">{{ formatDate(reply.updateTime || reply.createTime) }}</text>
 					</view>
 				</view>
-				<text v-if="item.replyStatusText" class="reply-status">{{ item.replyStatusText }}</text>
 
-				<view v-if="item.canReply || item.canEditReply" class="reply-editor">
-					<input v-model="replyDrafts[item.id]" class="reply-input" :placeholder="item.canEditReply ? '修改你的回复' : '回复商家'" maxlength="500" />
-					<button class="reply-button" :loading="replyingReviewId === item.id" @click="submitReply(item)">
-						{{ item.canEditReply ? '保存' : '回复' }}
-					</button>
-				</view>
+				<view class="sku-info" v-if="item.skuInfo">规格：{{ item.skuInfo }}</view>
+				<view v-if="index < list.length - 1" class="review-item-divider"></view>
 			</view>
-			
-			<view class="loading-more">
-				<text v-if="loading">加载中...</text>
-				<text v-else-if="noMore">没有更多评价了</text>
-				<text v-else></text>
-			</view>
-		</scroll-view>
+
+			<EmptyState
+				v-if="!loading && !list.length"
+				icon="message"
+				title="暂无相关评价"
+				description="切换筛选条件后再看看"
+				fill
+			/>
+			<view v-if="loading" class="loading-more">加载中...</view>
+			<ListBoundary v-if="!loading && noMore && list.length" text="没有更多评价了" />
+		</view>
 	</view>
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
-import { fetchProductReviews, fetchReviewSummary, replyProductReview } from '@/utils/api.js'
+import { ref } from 'vue'
+import { onLoad, onReachBottom } from '@dcloudio/uni-app'
+import EmptyState from '@/components/empty-state.vue'
+import ListBoundary from '@/components/list-boundary.vue'
+import { fetchProductReviews, fetchReviewSummary } from '@/utils/api.js'
 import { getStoragePreviewUrl } from '@/utils/config.js'
 
 const productId = ref('')
 const currentType = ref('all')
 const list = ref([])
-const total = ref(null)
+const allCount = ref(null)
 const picCount = ref(null)
-const goodCount = ref(null)
+const goodRate = ref(null)
 const page = ref(1)
 const loading = ref(false)
 const noMore = ref(false)
-const replyingReviewId = ref('')
-const replyDrafts = reactive({})
-const replyReviewId = ref('')
-const scrollToReviewId = ref('')
+const filterOptions = [
+  { label: '全部', value: 'all' },
+  { label: '有图', value: 'pic' },
+  { label: '好评', value: 'good' }
+]
 
 function switchType(type) {
   if (currentType.value === type) {
@@ -146,14 +120,10 @@ function loadData(refresh = false) {
     goodOnly: currentType.value === 'good' ? true : undefined
   })
     .then((res) => {
-      total.value = Number(res.total || 0)
+      const filteredTotal = Number(res.total || 0)
 
       const records = (res.records || []).map((item) => {
         const replies = item.replies || []
-        const latestReply = replies[replies.length - 1]
-        if (item.canEditReply && latestReply) {
-          replyDrafts[item.id] = latestReply.content
-        }
         return {
           ...item,
           replies,
@@ -166,9 +136,7 @@ function loadData(refresh = false) {
       if (records.length > 0) {
         list.value = [...list.value, ...records]
         page.value += 1
-        if (replyReviewId.value && page.value === 2) {
-          scrollToReviewId.value = `review-${replyReviewId.value}`
-        }
+        noMore.value = list.value.length >= filteredTotal
       } else {
         noMore.value = true
       }
@@ -191,29 +159,11 @@ function loadMore() {
 function loadSummary() {
   fetchReviewSummary(productId.value)
     .then((summary) => {
-      total.value = Number(summary.totalCount || 0)
+      allCount.value = Number(summary.totalCount || 0)
       picCount.value = Number(summary.imageCount || 0)
-      goodCount.value = Number(summary.goodCount || 0)
+      goodRate.value = Number(summary.goodRate || 0)
     })
     .catch(() => {})
-}
-
-async function submitReply(item) {
-  const content = (replyDrafts[item.id] || '').trim()
-  if (!content) {
-    uni.showToast({ title: '请输入回复内容', icon: 'none' })
-    return
-  }
-  replyingReviewId.value = item.id
-  try {
-    await replyProductReview({ id: item.id, replyContent: content })
-    uni.showToast({ title: item.canEditReply ? '回复已修改' : '回复成功', icon: 'success' })
-    loadData(true)
-  } catch (error) {
-    uni.showToast({ title: error.message || '回复失败', icon: 'none' })
-  } finally {
-    replyingReviewId.value = ''
-  }
 }
 
 function previewImage(urls, current) {
@@ -231,14 +181,20 @@ function getImageUrl(fileKey) {
   return getStoragePreviewUrl(fileKey) || '/static/logo.png'
 }
 
+function formatDate(value) {
+  if (!value) return '-'
+  return String(value).replace('T', ' ').slice(0, 10)
+}
+
 onLoad((options = {}) => {
   if (options.productId) {
     productId.value = options.productId
-    replyReviewId.value = options.replyReviewId || ''
     loadSummary()
     loadData(true)
   }
 })
+
+onReachBottom(loadMore)
 </script>
 
 <style scoped>
@@ -247,6 +203,11 @@ onLoad((options = {}) => {
 		flex-direction: column;
 		height: 100vh;
 		background: var(--ym-paper);
+	}
+
+	.reviews-container.is-empty,
+	.reviews-container.is-empty .reviews-list {
+		background: var(--ym-surface);
 	}
 
 	.reviews-header {
@@ -406,45 +367,270 @@ onLoad((options = {}) => {
 		color: var(--ym-muted);
 	}
 
-	.reply-status {
-		display: block;
-		margin-top: 12rpx;
-		font-size: 22rpx;
-		color: var(--ym-muted);
-	}
-
-	.reply-editor {
-		display: flex;
-		align-items: center;
-		margin-top: 16rpx;
-		padding: 12rpx;
-		background: var(--ym-paper);
-		border-radius: 8rpx;
-	}
-
-	.reply-input {
-		flex: 1;
-		height: 60rpx;
-		padding: 0 16rpx;
-		background-color: #fff;
-		border-radius: 6rpx;
-		font-size: 24rpx;
-	}
-
-	.reply-button {
-		margin-left: 12rpx;
-		padding: 0 20rpx;
-		font-size: 24rpx;
-		line-height: 60rpx;
-		color: #fff;
-		background: var(--ym-brand);
-		border-radius: var(--ym-radius-control);
-	}
-	
 	.loading-more {
 		text-align: center;
 		padding: 30rpx;
 		color: var(--ym-muted);
 		font-size: 24rpx;
+	}
+
+	/* 与已确认原型保持一致的白色连续评价列表。 */
+	.reviews-container {
+		display: block;
+		height: auto;
+		min-height: 100vh;
+		background: var(--ym-surface);
+	}
+
+	.review-summary {
+		display: grid;
+		min-height: 208rpx;
+		grid-template-columns: 1.25fr 1fr 1fr;
+		align-items: center;
+		box-sizing: border-box;
+		padding: 36rpx 32rpx;
+		border-bottom: 16rpx solid var(--ym-paper);
+		background: var(--ym-surface);
+	}
+
+	.review-rate,
+	.review-stat {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex-direction: column;
+		gap: 10rpx;
+	}
+
+	.review-rate {
+		align-items: flex-start;
+	}
+
+	.review-rate-value {
+		color: var(--ym-brand);
+		font-size: 60rpx;
+		font-weight: 700;
+		line-height: 1;
+	}
+
+	.review-rate-value text {
+		font-size: 26rpx;
+	}
+
+	.review-rate > text:last-child,
+	.review-stat > text:last-child {
+		color: var(--ym-muted);
+		font-size: 22rpx;
+	}
+
+	.review-stat > text:first-child {
+		color: var(--ym-ink);
+		font-size: 34rpx;
+		font-weight: 700;
+	}
+
+	.review-filter {
+		display: flex;
+		gap: 16rpx;
+		padding: 24rpx 32rpx;
+		border-bottom: 1rpx solid var(--ym-line);
+		background: var(--ym-surface);
+	}
+
+	.filter-item {
+		display: flex;
+		min-width: 128rpx;
+		height: 68rpx;
+		align-items: center;
+		justify-content: center;
+		box-sizing: border-box;
+		padding: 0 28rpx;
+		border-radius: 34rpx;
+		color: var(--ym-muted);
+		background: var(--ym-surface-subtle);
+		font-size: 24rpx;
+	}
+
+	.filter-item.active {
+		color: var(--ym-brand);
+		background: var(--ym-brand-soft);
+		font-weight: 700;
+	}
+
+	.reviews-list {
+		height: auto;
+		padding: 0 0 40rpx;
+		background: var(--ym-surface);
+	}
+
+	.review-item {
+		position: relative;
+		margin: 0;
+		padding: 32rpx;
+		border: 0;
+		border-radius: 0;
+		background: var(--ym-surface);
+	}
+
+	.review-item-divider {
+		position: absolute;
+		right: 32rpx;
+		bottom: 0;
+		left: 128rpx;
+		height: 2rpx;
+		background: var(--ym-line);
+	}
+
+	.user-info {
+		display: grid;
+		grid-template-columns: 76rpx minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 20rpx;
+		margin-bottom: 0;
+	}
+
+	.avatar {
+		width: 76rpx;
+		height: 76rpx;
+		margin-right: 0;
+	}
+
+	.nickname {
+		display: block;
+		overflow: hidden;
+		margin-bottom: 0;
+		color: var(--ym-ink);
+		font-size: 26rpx;
+		font-weight: 600;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+
+	.time {
+		color: var(--ym-muted);
+		font-size: 22rpx;
+		white-space: nowrap;
+	}
+
+	.stars,
+	.review-content,
+	.review-images,
+	.review-replies,
+	.sku-info {
+		margin-left: 96rpx;
+	}
+
+	.stars {
+		display: flex;
+		margin-top: 20rpx;
+	}
+
+	.star-icon {
+		margin-right: 4rpx;
+		color: #d5dcd7;
+		font-size: 26rpx;
+	}
+
+	.star-icon.active {
+		color: #c98b2e;
+	}
+
+	.review-content {
+		margin-top: 16rpx;
+		margin-bottom: 0;
+		color: var(--ym-ink-secondary);
+		font-size: 26rpx;
+		line-height: 1.65;
+	}
+
+	.review-images {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 16rpx;
+		margin-top: 24rpx;
+		margin-bottom: 0;
+	}
+
+	.review-image-slot,
+	.review-image-slot:nth-child(3n) {
+		width: 144rpx;
+		height: 144rpx;
+		margin: 0;
+		border-radius: 16rpx;
+	}
+
+	.review-replies {
+		overflow: hidden;
+		margin-top: 24rpx;
+		border-radius: 16rpx;
+		background: var(--ym-surface-subtle);
+	}
+
+	.review-reply-item {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 20rpx;
+		margin-top: 0;
+		padding: 18rpx 22rpx;
+		border-radius: 0;
+		background: transparent;
+		font-size: 22rpx;
+	}
+
+	.review-reply-item + .review-reply-item {
+		border-top: 2rpx solid var(--ym-line);
+	}
+
+	.review-reply-item.buyer {
+		background: rgba(232, 242, 237, .78);
+	}
+
+	.review-reply-item.merchant {
+		background: transparent;
+	}
+
+	.reply-copy {
+		line-height: 1.55;
+	}
+
+	.reply-label {
+		color: var(--ym-brand);
+		font-weight: 700;
+	}
+
+	.reply-content {
+		color: var(--ym-ink-secondary);
+	}
+
+	.reply-time {
+		display: block;
+		margin-top: 0;
+		color: var(--ym-muted);
+		font-size: 20rpx;
+		white-space: nowrap;
+	}
+
+	.sku-info {
+		margin-top: 20rpx;
+		margin-bottom: 0;
+		color: var(--ym-muted);
+		font-size: 22rpx;
+	}
+
+	.empty-state {
+		display: flex;
+		min-height: 360rpx;
+		align-items: center;
+		justify-content: center;
+		flex-direction: column;
+		gap: 12rpx;
+		color: var(--ym-muted);
+		font-size: 23rpx;
+	}
+
+	.empty-state text:first-child {
+		color: var(--ym-ink);
+		font-size: 28rpx;
+		font-weight: 700;
 	}
 </style>

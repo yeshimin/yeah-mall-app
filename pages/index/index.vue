@@ -4,12 +4,25 @@
     <custom-nav-bar
       :show-search="true"
       :show-brand="true"
+      :brand-logo="shopBrandLogo"
       background-color="#ffffff"
-      :search-placeholder="'搜索商品'"
+      :search-placeholder="shopApp ? '搜索店内商品' : '搜索商品'"
       @search="handleSearch"
       @brand="goToAbout"
       @height-calculated="handleNavBarHeightCalculated"
     />
+
+    <view v-if="shopApp && contextLoadError" class="shop-app-unavailable" :style="{ top: navBarHeight + 'px' }">
+      <image v-if="shopBrandLogo" class="shop-app-unavailable-logo" :src="shopBrandLogo" mode="aspectFill" />
+      <text class="shop-app-unavailable-title">店铺暂不可用</text>
+      <text class="shop-app-unavailable-copy">店铺可能正在维护、暂停营业，或当前商城配置尚未完成。</text>
+      <button class="shop-app-unavailable-action" @click="retryShopContext">重新加载</button>
+    </view>
+
+    <view v-if="shopApp && !contextLoadError && mallAppContext?.shopOpen === false" class="shop-pause-notice">
+      <text class="shop-pause-notice-title">店铺暂停营业</text>
+      <text class="shop-pause-notice-copy">商品仍可浏览，恢复营业后即可购买</text>
+    </view>
 
     <!-- Banner滚动区域 -->
     <view class="banner-section">
@@ -94,7 +107,7 @@
       <view class="mall-section-heading">
         <view class="mall-section-title-wrap">
           <view class="mall-section-mark"></view>
-          <text class="mall-section-title">精选好物</text>
+          <text class="mall-section-title">{{ shopApp ? '店内好物' : '精选好物' }}</text>
         </view>
       </view>
       <scroll-view class="home-category-scroll" scroll-x :show-scrollbar="false">
@@ -113,12 +126,16 @@
       <view v-if="!homeInitialized || (hotProductsLoading && hotProducts.length === 0)" class="home-product-state">
         <text>正在加载精选商品...</text>
       </view>
-      <view v-else-if="hotProducts.length === 0" class="home-product-state">
-        <text class="home-product-state-title">{{ hotProductsLoadFailed ? '暂未获取到商品' : '暂无精选商品' }}</text>
-        <text class="home-product-state-hint" @click="retryHomeData">
-          {{ hotProductsLoadFailed ? '点击重新加载' : '稍后再来看看' }}
-        </text>
-      </view>
+      <EmptyState
+        v-else-if="hotProducts.length === 0"
+        :icon="hotProductsLoadFailed ? 'close' : 'box'"
+        :tone="hotProductsLoadFailed ? 'danger' : 'brand'"
+        :title="hotProductsLoadFailed ? '暂未获取到商品' : '暂无精选商品'"
+        :description="hotProductsLoadFailed ? '网络可能开小差了，请稍后重试' : '稍后再来看看'"
+        :action-text="hotProductsLoadFailed ? '重新加载' : ''"
+        compact
+        @action="retryHomeData"
+      />
       <view v-else class="waterfall-container">
         <view class="waterfall-column">
           <view 
@@ -189,10 +206,8 @@
           </view>
         </view>
       </view>
-      <view v-if="hotProducts.length" class="home-product-more">
-        <text v-if="hotProductsLoading">正在加载更多...</text>
-        <text v-else-if="!hasMore">已经到底了</text>
-      </view>
+      <view v-if="hotProducts.length && hotProductsLoading" class="home-product-more">正在加载更多...</view>
+      <ListBoundary v-else-if="hotProducts.length && !hasMore" />
     </view>
 
     <!-- 促销活动 -->
@@ -215,8 +230,23 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { onPullDownRefresh, onReachBottom, onShow } from '@dcloudio/uni-app'
 import CustomNavBar from '../../components/custom-nav-bar.vue'
+import EmptyState from '@/components/empty-state.vue'
+import ListBoundary from '@/components/list-boundary.vue'
 import { BASE_API, getStoragePreviewUrl } from '@/utils/config.js'
 import { getToken } from '@/utils/auth.js'
+import {
+  ensureMallAppContext,
+  getMallAppContext,
+  isShopAppBuild
+} from '@/utils/mall-app-context.js'
+import { createProductSubtitle } from '@/utils/product.js'
+
+const shopApp = isShopAppBuild()
+const mallAppContext = ref(getMallAppContext())
+const contextLoadError = ref('')
+const shopBrandLogo = computed(() => shopApp && mallAppContext.value?.shopLogo
+  ? getStoragePreviewUrl(mallAppContext.value.shopLogo)
+  : '')
 
 const quickLinkFallbackIcons = {
   goToSeckill: '/static/quick/seckill-prototype-v2.png',
@@ -229,13 +259,14 @@ const quickLinkFallbackIcons = {
   goToPointsMall: '/static/quick/points-prototype-v2.png',
   goToService: '/static/quick/service.png',
   goToSettings: '/static/quick/settings.png',
+  goToAbout: '/static/quick/store.png',
   goToShops: '/static/quick/store.png',
   goToProducts: '/static/quick/products.png',
   handleCustomQuickLink: '/static/quick/default.png',
   handleDefaultQuickLink: '/static/quick/default.png'
 }
 
-const defaultQuickLinks = [
+const platformQuickLinks = [
   { id: 1, name: '秒杀', action: 'goToSeckill' },
   { id: 2, name: '拼团', action: 'goToGroupBuy' },
   { id: 3, name: '新品', action: 'goToNewArrivals' },
@@ -244,7 +275,20 @@ const defaultQuickLinks = [
   { id: 6, name: '积分商城', action: 'goToPointsMall' },
   { id: 7, name: '客服', action: 'goToService' },
   { id: 8, name: '全部商品', action: 'goToProducts' }
-].map((link) => ({
+]
+
+const shopQuickLinks = [
+  { id: 1, name: '新品', action: 'goToNewArrivals' },
+  { id: 2, name: '领券', action: 'goToCouponCenter' },
+  { id: 3, name: '积分商城', action: 'goToPointsMall' },
+  { id: 4, name: '秒杀', action: 'goToSeckill' },
+  { id: 5, name: '拼团', action: 'goToGroupBuy' },
+  { id: 6, name: '客服', action: 'goToService' },
+  { id: 7, name: '全部商品', action: 'goToProducts' },
+  { id: 8, name: '品牌信息', action: 'goToAbout' }
+]
+
+const defaultQuickLinks = (shopApp ? shopQuickLinks : platformQuickLinks).map((link) => ({
   ...link,
   icon: '',
   iconFailed: false,
@@ -359,6 +403,7 @@ function handleQuickLinkClick(link) {
     goToPointsMall,
     goToService,
     goToSettings,
+    goToAbout,
     goToShops,
     goToProducts,
     handleDefaultQuickLink,
@@ -639,20 +684,6 @@ function createPromotionText(item) {
   return promotionText ? String(promotionText).trim().slice(0, 24) : ''
 }
 
-function createProductSubtitle(item) {
-  const directSubtitle = item.subtitle || item.sellingPoint || item.brief
-  if (directSubtitle) {
-    return String(directSubtitle).trim()
-  }
-
-  const detailText = String(item.detailDesc || '')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-  return detailText ? detailText.slice(0, 52) : ''
-}
-
 function selectHomeCategory(category) {
   activeHomeCategory.value = category.id
   initWaterfall()
@@ -695,6 +726,11 @@ function handleCustomQuickLink(link) {
 
 function fetchQuickLinks() {
   if (quickLinksLoading.value) {
+    return Promise.resolve()
+  }
+  if (shopApp) {
+    quickLinks.value = [...defaultQuickLinks]
+    quickLinksReady.value = true
     return Promise.resolve()
   }
   quickLinksLoading.value = true
@@ -752,7 +788,7 @@ function fetchBanners() {
   bannersLoading.value = true
   return new Promise((resolve) => {
     uni.request({
-      url: `${BASE_API}/app/platBanner/query`,
+      url: `${BASE_API}${shopApp ? '/app/context/banners' : '/app/platBanner/query'}`,
       method: 'GET',
       header: createRequestHeader(),
       success: (res) => {
@@ -769,10 +805,10 @@ function fetchBanners() {
           return
         }
 
-        console.error('获取平台 Banner 失败:', res.data && res.data.message)
+        console.error(`获取${shopApp ? '店铺' : '平台'} Banner 失败:`, res.data && res.data.message)
       },
       fail: (error) => {
-        console.error('请求平台 Banner 失败:', error)
+        console.error(`请求${shopApp ? '店铺' : '平台'} Banner 失败:`, error)
       },
       complete: () => {
         bannersLoading.value = false
@@ -860,6 +896,28 @@ function formatOptionalPrice(value) {
   return Number(value).toFixed(2)
 }
 
+function loadMallContext(force = false) {
+  return ensureMallAppContext(force)
+    .then((value) => {
+      mallAppContext.value = value
+      contextLoadError.value = ''
+      return value
+    })
+    .catch((error) => {
+      if (shopApp) {
+        contextLoadError.value = error?.message || '商城配置加载失败'
+      }
+      throw error
+    })
+}
+
+function retryShopContext() {
+  contextLoadError.value = ''
+  loadMallContext(true)
+    .then(() => Promise.all([fetchBanners(), fetchQuickLinks(), fetchHotProducts(true)]))
+    .catch(() => {})
+}
+
 function retryHomeData() {
   if (!hasUsableBanner()) {
     fetchBanners()
@@ -877,10 +935,14 @@ function handleNetworkStatusChange(status) {
 }
 
 onMounted(() => {
-  fetchBanners()
-  fetchQuickLinks()
-  fetchHotProducts(true)
-  homeInitialized.value = true
+  loadMallContext()
+    .catch(() => null)
+    .finally(() => {
+      fetchBanners()
+      fetchQuickLinks()
+      fetchHotProducts(true)
+      homeInitialized.value = true
+    })
   uni.onNetworkStatusChange(handleNetworkStatusChange)
 })
 
@@ -892,6 +954,7 @@ onShow(() => {
 
 onPullDownRefresh(async () => {
   try {
+    await loadMallContext(true).catch(() => null)
     await Promise.all([fetchBanners(), fetchQuickLinks(), fetchHotProducts(true)])
   } finally {
     uni.stopPullDownRefresh()
@@ -1359,6 +1422,81 @@ onUnmounted(() => {
   margin: 0;
   padding-bottom: calc(var(--window-bottom, 0px) + 24rpx);
   background: var(--ym-surface);
+}
+
+.shop-app-unavailable {
+  position: fixed;
+  z-index: 80;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 48rpx;
+  text-align: center;
+  background: var(--ym-surface);
+}
+
+.shop-app-unavailable-logo {
+  width: 144rpx;
+  height: 144rpx;
+  margin-bottom: 32rpx;
+  border-radius: 36rpx;
+  filter: grayscale(0.4);
+  opacity: 0.78;
+}
+
+.shop-app-unavailable-title {
+  color: var(--ym-ink);
+  font-size: 36rpx;
+  font-weight: 700;
+}
+
+.shop-app-unavailable-copy {
+  max-width: 560rpx;
+  margin-top: 18rpx;
+  color: var(--ym-muted);
+  font-size: 25rpx;
+  line-height: 1.7;
+}
+
+.shop-app-unavailable-action {
+  width: 280rpx;
+  height: 76rpx;
+  margin-top: 40rpx;
+  color: #fff;
+  border: 0;
+  border-radius: var(--ym-radius-control);
+  background: var(--ym-brand);
+  font-size: 26rpx;
+  font-weight: 600;
+}
+
+.shop-pause-notice {
+  margin: 18rpx 24rpx 0;
+  padding: 18rpx 22rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+  border-radius: 18rpx;
+  background: #fff5e6;
+  color: #8a5414;
+}
+
+.shop-pause-notice-title {
+  flex-shrink: 0;
+  font-size: 26rpx;
+  font-weight: 700;
+}
+
+.shop-pause-notice-copy {
+  font-size: 23rpx;
+  color: #9a6a2f;
+  text-align: right;
 }
 
 .mall-section-heading {

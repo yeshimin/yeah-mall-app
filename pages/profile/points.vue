@@ -1,5 +1,24 @@
 <template>
-  <view class="points-page">
+  <view class="points-page" :style="{ paddingTop: `${navBarHeight}px` }">
+    <CustomNavBar
+      :show-search="false"
+      :show-back="true"
+      :flat-back="true"
+      title="我的积分"
+      background-color="#ffffff"
+      @back="goBack"
+      @height-calculated="handleNavBarHeightCalculated"
+    />
+    <view class="points-mall-entry" role="button" hover-class="none" @click="openPointsMall">
+      <view class="points-mall-entry-icon">
+        <AppIcon name="spark" tone="white" :size="34" />
+      </view>
+      <view class="points-mall-entry-copy">
+        <text class="points-mall-entry-title">积分商城好物等你兑</text>
+        <text class="points-mall-entry-desc">积分可兑换好物、优惠券与会员权益</text>
+      </view>
+      <AppIcon name="chevron" tone="muted" :size="30" />
+    </view>
     <view v-if="pageLoading" class="page-state">积分信息加载中...</view>
     <view v-else-if="pageError" class="page-state">
       <text>{{ pageError }}</text>
@@ -15,39 +34,30 @@
       </view>
     </view>
 
-    <view class="mall-entry" @click="openPointsMall">
-      <view>
-        <text class="mall-eyebrow">POINTS MARKET</text>
-        <text class="mall-title">去积分商城逛逛</text>
-        <text class="mall-copy">好物、优惠券与会员权益</text>
+    <view class="section ledger-section">
+      <view class="section-heading">
+        <text class="section-title">积分明细</text>
+        <picker :range="directionOptions" range-key="label" :value="directionIndex" @change="changeDirection">
+          <view class="direction-trigger">
+            <text>{{ directionOptions[directionIndex].label }}</text>
+            <AppIcon name="down" tone="muted" :size="28" />
+          </view>
+        </picker>
       </view>
-      <text class="mall-arrow">›</text>
-    </view>
-
-    <view class="section">
-      <text class="section-title">积分明细</text>
       <view v-if="ledger.length" class="ledger-list">
         <view v-for="item in ledger" :key="item.id" class="ledger-item">
           <view class="ledger-main">
             <text class="ledger-desc">{{ item.description }}</text>
-            <text class="ledger-time">{{ item.createTime }}</text>
+            <text class="ledger-time">{{ formatDateTime(item.createTime) }}</text>
           </view>
           <view class="ledger-value">
             <text :class="item.changePoints >= 0 ? 'plus' : 'minus'">{{ item.changePoints >= 0 ? '+' : '' }}{{ item.changePoints }}</text>
-            <text class="ledger-balance">余额 {{ item.balanceAfter }}</text>
           </view>
         </view>
       </view>
       <view v-else class="empty">暂无积分明细</view>
       <button v-if="hasMore" class="more-btn" :loading="loading" @click="loadMore">加载更多</button>
-    </view>
-
-    <view class="section rules-section">
-      <text class="section-title">积分规则</text>
-      <view v-for="rule in rules" :key="rule.name" class="rule-item">
-        <text>{{ rule.name }}</text>
-        <text>{{ rule.description }}</text>
-      </view>
+      <ListBoundary v-else-if="ledger.length" text="没有更多积分记录了" />
     </view>
     </template>
   </view>
@@ -55,22 +65,31 @@
 
 <script setup>
 import { reactive, ref } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
-import { fetchPointsLedger, fetchPointsOverview, fetchPointsRules } from '@/utils/api.js'
+import { onLoad, onShow } from '@dcloudio/uni-app'
+import AppIcon from '@/components/app-icon.vue'
+import CustomNavBar from '@/components/custom-nav-bar.vue'
+import ListBoundary from '@/components/list-boundary.vue'
+import { fetchPointsLedger, fetchPointsOverview } from '@/utils/api.js'
 
 const overview = reactive({ balance: 0, totalEarned: 0, totalUsed: 0 })
 const ledger = ref([])
-const rules = ref([])
 const current = ref(1)
 const loading = ref(false)
 const hasMore = ref(false)
 const pageLoading = ref(true)
 const pageError = ref('')
+const hasShown = ref(false)
+const navBarHeight = ref(0)
+const directionIndex = ref(0)
+const directionOptions = [
+  { label: '全部', value: null },
+  { label: '收入', value: 1 },
+  { label: '支出', value: 2 }
+]
 
 async function loadPage() {
-  const [overviewData, ruleData] = await Promise.all([fetchPointsOverview(), fetchPointsRules()])
+  const overviewData = await fetchPointsOverview()
   Object.assign(overview, overviewData || {})
-  rules.value = ruleData || []
   await loadLedger(true)
 }
 
@@ -82,7 +101,12 @@ async function loadLedger(reset = false) {
   }
   loading.value = true
   try {
-    const data = await fetchPointsLedger({ current: current.value, size: 10 })
+    const direction = directionOptions[directionIndex.value].value
+    const data = await fetchPointsLedger({
+      current: current.value,
+      size: 10,
+      ...(direction ? { direction } : {})
+    })
     const records = data?.records || []
     ledger.value = [...ledger.value, ...records]
     hasMore.value = Number(data?.current || current.value) < Number(data?.pages || 0)
@@ -96,8 +120,27 @@ function loadMore() {
   loadLedger()
 }
 
+function changeDirection(event) {
+  directionIndex.value = Number(event.detail.value || 0)
+  loadLedger(true)
+}
+
+function handleNavBarHeightCalculated({ plusHeight }) {
+  navBarHeight.value = plusHeight
+}
+
+function goBack() {
+  // 原型定义该页面固定返回“我的”，避免重复路由栈导致退回同一积分页。
+  uni.switchTab({ url: '/pages/profile/profile' })
+}
+
 function openPointsMall() {
   uni.navigateTo({ url: '/pages/points-mall/list' })
+}
+
+function formatDateTime(value) {
+  if (!value) return '-'
+  return String(value).replace('T', ' ').slice(0, 19)
 }
 
 async function reloadPage() {
@@ -113,36 +156,46 @@ async function reloadPage() {
 }
 
 onLoad(reloadPage)
+
+// 兑换完成返回后同步刷新余额和积分流水。
+onShow(() => {
+  if (hasShown.value) {
+    reloadPage()
+    return
+  }
+  hasShown.value = true
+})
 </script>
 
 <style scoped>
-.points-page { min-height: 100vh; padding: 24rpx; background: var(--ym-paper); box-sizing: border-box; }
+.points-page { min-height: 100vh; padding: 0 0 40rpx; background: var(--ym-surface); box-sizing: border-box; }
 .page-state { display: flex; min-height: 50vh; align-items: center; justify-content: center; flex-direction: column; gap: 24rpx; color: var(--ym-muted); font-size: 26rpx; text-align: center; }
 .retry-btn { padding: 0 34rpx; color: #fff; background: var(--ym-brand); font-size: 24rpx; }
 .retry-btn::after { border: 0; }
-.balance-card { padding: 42rpx 36rpx 30rpx; color: #fff; border-radius: var(--ym-radius-card); background: linear-gradient(135deg, var(--ym-ink), var(--ym-brand)); box-shadow: var(--ym-shadow-card); }
-.balance-label { display: block; font-size: 26rpx; opacity: .85; }
-.balance-value { display: block; margin: 10rpx 0 34rpx; font-size: 72rpx; font-weight: 700; }
-.summary-row { display: flex; gap: 60rpx; }
-.summary-row view { display: flex; flex-direction: column; gap: 8rpx; font-size: 24rpx; }
-.summary-value { font-size: 30rpx; font-weight: 700; }
-.section { margin-top: 24rpx; padding: 28rpx; border: 1rpx solid var(--ym-line); border-radius: var(--ym-radius-card); background: var(--ym-surface); }
-.section-title { display: block; margin-bottom: 18rpx; color: var(--ym-ink); font-size: 30rpx; font-weight: 700; }
-.ledger-item { display: flex; justify-content: space-between; align-items: center; padding: 22rpx 0; border-bottom: 1rpx solid var(--ym-line); }
+.points-mall-entry { display: grid; width: calc(100% - 48rpx); height: 96rpx; grid-template-columns: 64rpx minmax(0, 1fr) 36rpx; align-items: center; gap: 18rpx; margin: 20rpx 24rpx; padding: 0 22rpx; box-sizing: border-box; border-radius: 20rpx; color: var(--ym-ink); background: var(--ym-brand-soft); }
+.points-mall-entry-icon { display: flex; width: 64rpx; height: 64rpx; align-items: center; justify-content: center; border-radius: 18rpx; background: var(--ym-brand); }
+.points-mall-entry-copy { display: flex; min-width: 0; flex-direction: column; gap: 6rpx; }
+.points-mall-entry-title { overflow: hidden; color: var(--ym-ink); font-size: 26rpx; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
+.points-mall-entry-desc { overflow: hidden; color: var(--ym-muted); font-size: 22rpx; white-space: nowrap; text-overflow: ellipsis; }
+.balance-card { padding: 36rpx 32rpx 26rpx; color: var(--ym-ink); background: var(--ym-surface); }
+.balance-label { display: block; color: var(--ym-muted); font-size: 26rpx; }
+.balance-value { display: block; margin: 10rpx 0 26rpx; color: var(--ym-brand); font-size: 60rpx; font-weight: 700; }
+.summary-row { display: flex; gap: 50rpx; }
+.summary-row view { display: flex; align-items: baseline; gap: 8rpx; color: var(--ym-muted); font-size: 24rpx; white-space: nowrap; }
+.summary-value { color: var(--ym-ink); font-size: 26rpx; font-weight: 700; }
+.section { margin-top: 0; padding: 28rpx 32rpx; border-top: 16rpx solid var(--ym-paper); background: var(--ym-surface); }
+.section-heading { display: flex; min-height: 64rpx; align-items: flex-start; justify-content: space-between; margin-bottom: 10rpx; }
+.section-title { display: block; padding-top: 8rpx; color: var(--ym-ink); font-size: 30rpx; font-weight: 700; }
+.direction-trigger { display: flex; min-width: 104rpx; height: 60rpx; align-items: center; justify-content: center; gap: 8rpx; box-sizing: border-box; padding: 0 16rpx; border: 1rpx solid var(--ym-line); border-radius: 10rpx; color: var(--ym-muted); background: #fff; font-size: 24rpx; }
+.ledger-item { display: flex; justify-content: space-between; align-items: center; padding: 24rpx 0; border-bottom: 1rpx solid var(--ym-line); }
 .ledger-item:last-child { border-bottom: 0; }
 .ledger-main, .ledger-value { display: flex; flex-direction: column; gap: 8rpx; }
 .ledger-desc { color: var(--ym-ink); font-size: 27rpx; }
-.ledger-time, .ledger-balance { color: var(--ym-muted); font-size: 22rpx; }
+.ledger-time { color: var(--ym-muted); font-size: 22rpx; }
 .ledger-value { text-align: right; }
-.ledger-value > text { font-size: 30rpx; font-weight: 700; }
-.plus { color: var(--ym-price); }.minus { color: var(--ym-brand); }
+.ledger-value > text { font-size: 26rpx; font-weight: 700; }
+.plus { color: var(--ym-brand); }.minus { color: var(--ym-price); }
 .empty { padding: 60rpx 0; color: var(--ym-muted); text-align: center; }
-.more-btn { margin-top: 20rpx; color: var(--ym-brand); background: var(--ym-brand-soft); font-size: 24rpx; }
+.more-btn { display: block; margin: 16rpx auto 0; color: var(--ym-brand); background: transparent; font-size: 24rpx; }
 .more-btn::after { border: 0; }
-.rule-item { display: flex; flex-direction: column; gap: 8rpx; padding: 18rpx 0; border-bottom: 1rpx solid var(--ym-line); }
-.rule-item:last-child { border-bottom: 0; }
-.rule-item text:first-child { color: var(--ym-ink); font-size: 27rpx; font-weight: 600; }
-.rule-item text:last-child { color: var(--ym-muted); font-size: 24rpx; line-height: 1.5; }
-.mall-entry { display: flex; align-items: center; justify-content: space-between; margin-top: 24rpx; padding: 28rpx 30rpx; color: #fff; border-radius: var(--ym-radius-card); background: linear-gradient(130deg, var(--ym-ink), var(--ym-brand)); box-shadow: var(--ym-shadow-card); }
-.mall-entry text { display: block; }.mall-eyebrow { font-size: 17rpx; letter-spacing: 4rpx; opacity: .6; }.mall-title { margin-top: 6rpx; font-size: 30rpx; font-weight: 700; }.mall-copy { margin-top: 7rpx; font-size: 21rpx; opacity: .75; }.mall-arrow { font-size: 52rpx; opacity: .8; }
 </style>

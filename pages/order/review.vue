@@ -1,164 +1,130 @@
 <template>
-	<view class="evaluate-container">
-		<!-- 商品评价 -->
-		<view class="goods-reviews" v-if="order && order.shopProducts">
-			<view class="goods-review-item" v-for="(item, index) in order.shopProducts" :key="index">
-				<view class="goods-info">
-					<image class="goods-image" :src="item.spuMainImage ? getImageUrl(item.spuMainImage) : '/static/logo.png'" mode="aspectFill"></image>
-					<view class="goods-details">
-						<text class="goods-name">{{ item.spuName }}</text>
-						<text class="goods-spec" v-if="item.specs">{{ getSpecString(item.specs) }}</text>
-					</view>
-				</view>
-			
-			<view class="review-form">
-				<!-- 综合评价 -->
-				<view class="rate-section">
-					<text class="label">综合评价</text>
-					<view class="rate-options">
-						<view 
-							class="rate-option" 
-							:class="{ active: form.items[index] && form.items[index].overallRating === 1 }"
-							@click="setGoodsRate(index, 1)"
-						>
-							<text class="rate-text">差评</text>
-						</view>
-						<view 
-							class="rate-option" 
-							:class="{ active: form.items[index] && form.items[index].overallRating === 3 }"
-							@click="setGoodsRate(index, 3)"
-						>
-							<text class="rate-text">中评</text>
-						</view>
-						<view 
-							class="rate-option" 
-							:class="{ active: form.items[index] && form.items[index].overallRating === 5 }"
-							@click="setGoodsRate(index, 5)"
-						>
-							<text class="rate-text">好评</text>
-						</view>
-					</view>
-					<text v-if="uploadingCount > 0" class="uploading-tip">图片上传中，请稍候发布评价</text>
-				</view>
+  <view class="evaluate-container" :class="{ 'is-state': loading || loadError }">
+    <view v-if="loading" class="review-page-state">评价信息加载中...</view>
+    <EmptyState
+      v-else-if="loadError"
+      icon="close"
+      tone="danger"
+      title="评价信息加载失败"
+      :description="loadError"
+      :action-text="orderId ? '重新加载' : '返回订单列表'"
+      fill
+      @action="handleStateAction"
+    />
+    <template v-else>
+      <view class="review-publish-content">
+        <view
+          v-for="(item, index) in order.shopProducts"
+          :key="item.orderItemId || item.id || index"
+          class="review-publish-item"
+        >
+          <view class="review-product-head-v2">
+            <image class="review-product-image" :src="item.spuMainImage ? getImageUrl(item.spuMainImage) : '/static/logo.png'" mode="aspectFill" />
+            <view>
+              <text class="review-product-name">{{ item.spuName }}</text>
+              <text class="review-product-spec">{{ getSpecString(item.specs) || '默认规格' }}</text>
+            </view>
+          </view>
 
-				<!-- 评价内容 -->
-				<view class="content-section">
-					<textarea 
-						class="review-textarea" 
-						v-model="form.items[index].content" 
-						placeholder="宝贝满足你的期待吗？说说你的使用心得，分享给想买的他们吧" 
-						maxlength="500"
-					></textarea>
-					<view class="word-count">{{ form.items[index] ? form.items[index].content.length : 0 }}/500</view>
-				</view>
+          <view class="review-rating-row">
+            <text>商品评分</text>
+            <view class="review-stars">
+              <text
+                v-for="star in 5"
+                :key="star"
+                class="review-star"
+                :class="{ active: form.items[index].overallRating >= star }"
+                @click="setGoodsRate(index, star)"
+              >★</text>
+            </view>
+            <text class="review-rating-text">{{ getRatingText(form.items[index].overallRating) }}</text>
+          </view>
 
-				<!-- 图片上传 -->
-				<view class="upload-section">
-					<view class="upload-list">
-						<view 
-							class="upload-item" 
-							v-for="(img, imgIndex) in (form.items[index] ? form.items[index].images : [])" 
-							:key="imgIndex"
-						>
-							<image :src="getImageSrc(img)" mode="aspectFill" class="upload-img"></image>
-							<view class="delete-btn" @click="deleteGoodsImage(index, imgIndex)">×</view>
-						</view>
-						<view class="upload-btn" @click="chooseGoodsImage(index)" v-if="form.items[index] && form.items[index].images.length < 6">
-							<image class="camera-icon" src="/static/icons/camera.png" mode="aspectFit" />
-							<text class="upload-text">添加图片</text>
-							<text class="upload-limit">{{ form.items[index] ? form.items[index].images.length : 0 }}/6</text>
-						</view>
-					</view>
-				</view>
-			</view>
-			
-			<view class="divider" v-if="index < order.shopProducts.length - 1"></view>
-			</view>
-		</view>
+          <view class="review-textarea-shell">
+            <textarea
+              v-model="form.items[index].content"
+              maxlength="500"
+              placeholder="分享真实使用体验，帮助更多人做选择"
+            />
+            <text>{{ form.items[index].content.length }}/500</text>
+          </view>
 
-		<!-- 订单评价 -->
-		<view class="order-review">
-			<view class="sub-rates">
-				<view class="rate-row">
-							<text class="label">描述相符</text>
-							<view class="stars sm">
-								<text 
-									v-for="i in 5" 
-									:key="i" 
-									class="star-icon" 
-									:class="{ active: form.descriptionRating >= i }"
-									@click="setRate('descriptionRating', i)"
-								>
-									★
-								</text>
-							</view>
-							<text class="rate-score">{{ form.descriptionRating }}分</text>
-						</view>
-						<view class="rate-row">
-							<text class="label">物流服务</text>
-							<view class="stars sm">
-								<text 
-									v-for="i in 5" 
-									:key="i" 
-									class="star-icon" 
-									:class="{ active: form.deliveryRating >= i }"
-									@click="setRate('deliveryRating', i)"
-								>
-									★
-								</text>
-							</view>
-							<text class="rate-score">{{ form.deliveryRating }}分</text>
-						</view>
-						<view class="rate-row">
-							<text class="label">服务态度</text>
-							<view class="stars sm">
-								<text 
-									v-for="i in 5" 
-									:key="i" 
-									class="star-icon" 
-									:class="{ active: form.serviceRating >= i }"
-									@click="setRate('serviceRating', i)"
-								>
-									★
-								</text>
-							</view>
-							<text class="rate-score">{{ form.serviceRating }}分</text>
-						</view>
-			</view>
+          <view class="review-image-grid">
+            <view
+              v-for="(img, imgIndex) in form.items[index].images"
+              :key="`${img}-${imgIndex}`"
+              class="review-image-item"
+              @click="previewGoodsImages(index, imgIndex)"
+            >
+              <image :src="getImageSrc(img)" mode="aspectFill" />
+              <view class="review-image-delete" @click.stop="deleteGoodsImage(index, imgIndex)">×</view>
+            </view>
+            <view
+              v-if="form.items[index].images.length < 6"
+              class="review-image-add"
+              :class="{ disabled: uploadingByItem[index] > 0 }"
+              @click="chooseGoodsImage(index)"
+            >
+              <AppIcon :name="uploadingByItem[index] > 0 ? 'clock' : 'plus'" tone="brand" :size="36" />
+              <text>{{ uploadingByItem[index] > 0 ? '上传中' : '添加图片' }}</text>
+              <text>{{ form.items[index].images.length }}/6</text>
+            </view>
+          </view>
+        </view>
 
-			<!-- 匿名评价 -->
-			<view class="anonymous-section">
-				<view class="anonymous-left">
-					<checkbox-group @change="toggleAnonymous">
-						<label class="checkbox-label">
-							<checkbox :value="'1'" :checked="form.isAnonymous" color="#24634f" style="transform:scale(0.8)" />
-							<text>匿名评价</text>
-						</label>
-					</checkbox-group>
-				</view>
-				<text class="anonymous-tip">匿名后你的头像和昵称将对其他用户隐藏</text>
-			</view>
-		</view>
+        <view class="review-shop-section">
+          <view class="review-shop-header">
+            <text>店铺评分</text>
+            <text>综合评价本次购物体验</text>
+          </view>
+          <view v-for="rate in shopRatingItems" :key="rate.field" class="review-shop-rating-row">
+            <text>{{ rate.label }}</text>
+            <view class="review-stars small">
+              <text
+                v-for="star in 5"
+                :key="star"
+                class="review-star"
+                :class="{ active: form[rate.field] >= star }"
+                @click="setRate(rate.field, star)"
+              >★</text>
+            </view>
+            <text>{{ form[rate.field] }}分</text>
+          </view>
+          <view class="review-anonymous-row" @click="toggleAnonymous">
+            <view>
+              <text>匿名评价</text>
+              <text>隐藏头像和昵称后公开展示评价</text>
+            </view>
+            <view class="review-switch" :class="{ active: form.isAnonymous }"><view /></view>
+          </view>
+        </view>
+      </view>
 
-		<view class="submit-btn-container">
-			<button class="submit-btn" :disabled="uploadingCount > 0 || submitting" @click="submit">
-				{{ uploadingCount > 0 ? '图片上传中' : (submitting ? '发布中...' : '发布评价') }}
-			</button>
-		</view>
-	</view>
+      <view class="review-submit-bar">
+        <button :disabled="uploadingCount > 0 || submitting" @click="submit">
+          {{ uploadingCount > 0 ? '图片上传中' : (submitting ? '发布中...' : '发布评价') }}
+        </button>
+      </view>
+    </template>
+  </view>
 </template>
 
 <script setup>
 import { reactive, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
+import AppIcon from '@/components/app-icon.vue'
+import EmptyState from '@/components/empty-state.vue'
 import { fetchOrderDetail, submitReview, uploadImage } from '@/utils/api.js'
 import { getStoragePreviewUrl } from '@/utils/config.js'
 
 const orderId = ref('')
 const order = ref(null)
 const uploadedImages = reactive({})
+const uploadingByItem = reactive({})
 const uploadingCount = ref(0)
 const submitting = ref(false)
+const loading = ref(true)
+const loadError = ref('')
 const form = reactive({
   descriptionRating: 5,
   deliveryRating: 5,
@@ -166,6 +132,11 @@ const form = reactive({
   isAnonymous: false,
   items: []
 })
+const shopRatingItems = [
+  { field: 'descriptionRating', label: '描述相符' },
+  { field: 'deliveryRating', label: '物流服务' },
+  { field: 'serviceRating', label: '服务态度' }
+]
 
 function getImageUrl(path) {
   return getStoragePreviewUrl(path)
@@ -180,25 +151,39 @@ function getImageSrc(img) {
   return img
 }
 
+function getRatingText(value) {
+  return ['', '很差', '较差', '一般', '满意', '非常满意'][Number(value) || 0] || ''
+}
+
+function handleStateAction() {
+  if (orderId.value) {
+    loadOrderDetail()
+  } else {
+    goOrderList()
+  }
+}
+
 function loadOrderDetail() {
+  loading.value = true
+  loadError.value = ''
   uni.showLoading({ title: '加载中...' })
   fetchOrderDetail(orderId.value)
     .then((data) => {
       order.value = data
       initGoodsReviews()
       uni.hideLoading()
+      loading.value = false
     })
     .catch((error) => {
       uni.hideLoading()
       console.error('获取订单详情失败', error)
-      uni.showToast({
-        title: '获取订单详情失败',
-        icon: 'none'
-      })
-      setTimeout(() => {
-        uni.navigateBack()
-      }, 1500)
+      loadError.value = error?.message || '评价信息加载失败，请稍后重试'
+      loading.value = false
     })
+}
+
+function goOrderList() {
+  uni.redirectTo({ url: '/pages/order/list' })
 }
 
 function initGoodsReviews() {
@@ -221,7 +206,7 @@ function setGoodsRate(index, value) {
 }
 
 function chooseGoodsImage(index) {
-  if (!form.items[index]) return
+  if (!form.items[index] || uploadingByItem[index] > 0) return
 
   uni.chooseImage({
     count: 6 - form.items[index].images.length,
@@ -241,6 +226,7 @@ async function uploadImagesInBackground(index, tempFilePaths) {
   }
 
   uploadingCount.value += tempFilePaths.length
+  uploadingByItem[index] = (uploadingByItem[index] || 0) + tempFilePaths.length
   const uploadPromises = tempFilePaths.map(async (tempFilePath) => {
     try {
       const uploadResult = await uploadImage(tempFilePath)
@@ -272,7 +258,18 @@ async function uploadImagesInBackground(index, tempFilePaths) {
     }
   } finally {
     uploadingCount.value -= tempFilePaths.length
+    uploadingByItem[index] = Math.max(0, (uploadingByItem[index] || 0) - tempFilePaths.length)
   }
+}
+
+function previewGoodsImages(index, imageIndex) {
+  const item = form.items[index]
+  if (!item || !item.images.length) return
+  const urls = item.images.map((image) => getImageSrc(image))
+  uni.previewImage({
+    urls,
+    current: urls[imageIndex]
+  })
 }
 
 function deleteGoodsImage(index, imgIndex) {
@@ -287,8 +284,8 @@ function deleteGoodsImage(index, imgIndex) {
   }
 }
 
-function toggleAnonymous(event) {
-  form.isAnonymous = event.detail.value.length > 0
+function toggleAnonymous() {
+  form.isAnonymous = !form.isAnonymous
 }
 
 function submit() {
@@ -364,11 +361,8 @@ onLoad((options = {}) => {
     orderId.value = options.orderId
     loadOrderDetail()
   } else {
-    uni.showToast({
-      title: '订单参数错误',
-      icon: 'none'
-    })
-    setTimeout(() => uni.navigateBack(), 1500)
+    loading.value = false
+    loadError.value = '订单参数错误，暂时无法发表评价'
   }
 })
 </script>
@@ -678,81 +672,327 @@ onLoad((options = {}) => {
 .evaluate-container {
   min-height: 100vh;
   box-sizing: border-box;
-  padding: 20rpx 24rpx calc(132rpx + env(safe-area-inset-bottom));
+  padding: 0;
   color: var(--ym-ink);
   background: var(--ym-paper);
 }
 
-.goods-reviews,
-.order-review {
-  overflow: hidden;
-  margin-bottom: 18rpx;
-  border: 1rpx solid var(--ym-line);
-  border-radius: var(--ym-radius-card);
+.evaluate-container.is-state {
   background: var(--ym-surface);
 }
 
-.goods-review-item,
-.goods-info,
-.review-form,
-.order-review {
-  background: var(--ym-surface);
-}
-
-.goods-image,
-.upload-item,
-.upload-btn {
-  border-radius: 18rpx;
-  background: var(--ym-paper);
-}
-
-.goods-name,
-.label,
-.review-textarea {
-  color: var(--ym-ink);
-}
-
-.goods-spec,
-.word-count,
-.anonymous-tip,
-.upload-limit {
+.review-page-state {
+  display: flex;
+  min-height: 100vh;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  padding: 48rpx 32rpx;
   color: var(--ym-muted);
+  background: var(--ym-surface);
+  font-size: 26rpx;
+  text-align: center;
 }
 
-.rate-option {
-  color: var(--ym-ink-secondary);
-  border-color: var(--ym-line-strong);
-  border-radius: var(--ym-radius-control);
+.review-publish-content {
+  padding-bottom: calc(156rpx + env(safe-area-inset-bottom));
+}
+
+.review-publish-item {
+  margin-bottom: 16rpx;
+  padding: 0 32rpx 34rpx;
   background: var(--ym-surface);
 }
 
-.rate-option.active {
-  color: var(--ym-brand);
-  border-color: var(--ym-brand);
-  background: var(--ym-brand-soft);
+.review-product-head-v2 {
+  display: grid;
+  grid-template-columns: 144rpx minmax(0, 1fr);
+  align-items: center;
+  gap: 22rpx;
+  padding: 30rpx 0 26rpx;
 }
 
-.review-textarea {
-  border: 1rpx solid var(--ym-line);
-  border-radius: var(--ym-radius-control);
+.review-product-image {
+  width: 144rpx;
+  height: 128rpx;
+  border-radius: 20rpx;
   background: var(--ym-paper);
 }
 
-.camera-icon {
-  width: 42rpx;
-  height: 42rpx;
+.review-product-head-v2 > view {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12rpx;
 }
 
-.submit-btn-container {
+.review-product-name,
+.review-product-spec {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-product-name {
+  color: var(--ym-ink);
+  font-size: 27rpx;
+  font-weight: 600;
+}
+
+.review-product-spec {
+  color: var(--ym-muted);
+  font-size: 22rpx;
+}
+
+.review-rating-row {
+  display: grid;
+  min-height: 84rpx;
+  grid-template-columns: 132rpx minmax(0, 1fr) 108rpx;
+  align-items: center;
+}
+
+.review-rating-row > text:first-child,
+.review-shop-rating-row > text:first-child {
+  color: var(--ym-ink-secondary);
+  font-size: 25rpx;
+}
+
+.review-rating-text,
+.review-shop-rating-row > text:last-child {
+  color: var(--ym-muted);
+  font-size: 21rpx;
+  text-align: right;
+}
+
+.review-stars {
+  display: flex;
+  align-items: center;
+  gap: 4rpx;
+}
+
+.review-star {
+  display: flex;
+  width: 48rpx;
+  height: 56rpx;
+  align-items: center;
+  justify-content: center;
+  color: #d2d8d4;
+  font-size: 42rpx;
+  line-height: 1;
+}
+
+.review-star.active {
+  color: #d29a39;
+}
+
+.review-stars.small .review-star {
+  width: 44rpx;
+  font-size: 38rpx;
+}
+
+.review-textarea-shell {
+  position: relative;
+  margin-top: 12rpx;
+}
+
+.review-textarea-shell textarea {
+  width: 100%;
+  height: 208rpx;
+  box-sizing: border-box;
+  padding: 24rpx 24rpx 50rpx;
+  border: 0;
+  border-radius: 20rpx;
+  color: var(--ym-ink-secondary);
+  background: var(--ym-surface-subtle);
+  font-size: 26rpx;
+  line-height: 1.6;
+}
+
+.review-textarea-shell > text {
+  position: absolute;
+  right: 22rpx;
+  bottom: 16rpx;
+  color: var(--ym-muted);
+  font-size: 20rpx;
+}
+
+.review-image-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16rpx;
+  margin-top: 24rpx;
+}
+
+.review-image-item,
+.review-image-add {
+  position: relative;
+  height: 136rpx;
+  overflow: hidden;
+  border-radius: 20rpx;
+  background: var(--ym-surface-subtle);
+}
+
+.review-image-item > image {
+  width: 100%;
+  height: 100%;
+}
+
+.review-image-delete {
+  position: absolute;
+  top: 8rpx;
+  right: 8rpx;
+  display: flex;
+  width: 36rpx;
+  height: 36rpx;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  border-radius: 50%;
+  background: rgba(18, 38, 29, 0.64);
+  font-size: 24rpx;
+}
+
+.review-image-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 6rpx;
+  color: var(--ym-brand);
+}
+
+.review-image-add.disabled {
+  opacity: 0.62;
+}
+
+.review-image-add text:nth-child(2) {
+  font-size: 21rpx;
+}
+
+.review-image-add text:last-child {
+  color: var(--ym-muted);
+  font-size: 18rpx;
+}
+
+.review-shop-section {
+  padding: 30rpx 32rpx 36rpx;
+  background: var(--ym-surface);
+}
+
+.review-shop-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 12rpx;
+}
+
+.review-shop-header text:first-child {
+  color: var(--ym-ink);
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.review-shop-header text:last-child {
+  color: var(--ym-muted);
+  font-size: 20rpx;
+}
+
+.review-shop-rating-row {
+  display: grid;
+  min-height: 92rpx;
+  grid-template-columns: 132rpx minmax(0, 1fr) 84rpx;
+  align-items: center;
+}
+
+.review-anonymous-row {
+  display: flex;
+  min-height: 116rpx;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12rpx;
+  padding-top: 20rpx;
+  border-top: 1rpx solid var(--ym-line);
+}
+
+.review-anonymous-row > view:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.review-anonymous-row > view:first-child text:first-child {
+  color: var(--ym-ink);
+  font-size: 25rpx;
+  font-weight: 600;
+}
+
+.review-anonymous-row > view:first-child text:last-child {
+  color: var(--ym-muted);
+  font-size: 20rpx;
+}
+
+.review-switch {
+  position: relative;
+  width: 76rpx;
+  height: 44rpx;
+  flex: 0 0 76rpx;
+  border-radius: 22rpx;
+  background: #d7ddda;
+  transition: background 0.16s ease;
+}
+
+.review-switch view {
+  position: absolute;
+  top: 6rpx;
+  left: 6rpx;
+  width: 32rpx;
+  height: 32rpx;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.16s ease;
+}
+
+.review-switch.active {
+  background: var(--ym-brand);
+}
+
+.review-switch.active view {
+  transform: translateX(32rpx);
+}
+
+.review-submit-bar {
+  position: fixed;
+  z-index: 30;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  box-sizing: border-box;
   padding: 14rpx 24rpx calc(14rpx + env(safe-area-inset-bottom));
   border-top: 1rpx solid var(--ym-line);
-  box-shadow: none;
+  background: rgba(255, 255, 255, 0.98);
 }
 
-.submit-btn {
+.review-submit-bar button {
+  width: 100%;
   height: 88rpx;
-  border-radius: var(--ym-radius-control);
+  margin: 0;
+  padding: 0;
+  color: #fff;
+  border: 0;
+  border-radius: 20rpx;
   background: var(--ym-brand);
+  font-size: 28rpx;
+  font-weight: 700;
   line-height: 88rpx;
+}
+
+.review-submit-bar button::after {
+  border: 0;
+}
+
+.review-submit-bar button[disabled] {
+  color: #fff;
+  background: #aebdb5;
+  opacity: 1;
 }
 </style>

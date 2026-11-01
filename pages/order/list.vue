@@ -1,10 +1,10 @@
 <template>
-	<view class="order-list">
+	<view class="order-list" :class="{ 'is-empty': !loading && orders.length === 0 }">
 		<!-- 订单状态筛选Tab -->
-		<scroll-view class="status-tabs-container" scroll-x="true" :scroll-left="scrollLeft" scroll-with-animation="true">
+		<view class="status-tabs-container">
 			<view class="status-tabs">
 				<view 
-					v-for="tab in statusTabs" 
+					v-for="tab in visibleStatusTabs"
 					:key="tab.value"
 					class="tab-item"
 					:class="{ active: activeTab === tab.value }"
@@ -13,7 +13,7 @@
 					<text>{{ tab.label }}</text>
 				</view>
 			</view>
-		</scroll-view>
+		</view>
 		
 		<!-- 评价Tab的子Tab -->
 		<view v-if="activeTab == 5" class="review-sub-tabs">
@@ -29,35 +29,57 @@
 		</view>
 		
 		<!-- 订单列表 -->
-		<scroll-view class="order-content" scroll-y="true" @scrolltolower="loadMore" :refresher-enabled="true" :refresher-triggered="refreshing" @refresherrefresh="onRefresh">
+		<scroll-view
+			class="order-content"
+			scroll-y="true"
+			lower-threshold="120"
+			:refresher-enabled="true"
+			:refresher-triggered="refreshing"
+			@scrolltolower="loadMore"
+			@refresherrefresh="onRefresh"
+		>
 			<view v-if="loading && orders.length === 0" class="loading-container">
 				<text class="loading-text">加载中...</text>
 			</view>
 			
 			<template v-else>
 					<!-- 订单加载失败状态 -->
-					<view class="empty-state" v-if="loadError && orders.length === 0 && !loading">
-						<image class="empty-icon-image" src="/static/icons/warning.png" mode="aspectFit" />
-						<text class="empty-text">{{ loadError }}</text>
-						<button class="go-shop-btn" @click="retryLoad">重新加载</button>
-					</view>
+					<EmptyState
+						v-if="loadError && orders.length === 0 && !loading"
+						icon="close"
+						tone="danger"
+						title="订单加载失败"
+						:description="loadError"
+						action-text="重新加载"
+						fill
+						@action="retryLoad"
+					/>
 
 					<!-- 订单为空状态 -->
-					<view class="empty-state" v-else-if="orders.length === 0 && !loading">
-					<image class="empty-icon-image" src="/static/icons/parcel.png" mode="aspectFit" />
-					<text class="empty-text">暂无订单</text>
-					<button class="go-shop-btn" @click="goToShop">去逛逛</button>
-				</view>
+					<EmptyState
+						v-else-if="orders.length === 0 && !loading"
+						icon="order"
+						:title="emptyOrderCopy.title"
+						:description="emptyOrderCopy.description"
+						action-text="去逛逛"
+						fill
+						@action="goToShop"
+					/>
 				
 				<!-- 订单列表 -->
 				<view class="order-item" v-for="order in orders" :key="order.id">
 					<!-- 订单头部：店铺信息 -->
 					<view class="order-header">
 						<view class="shop-info">
-							<image class="shop-icon-image" src="/static/icons/store.png" mode="aspectFit" />
+							<AppIcon class="shop-icon-image" name="store" tone="brand" :size="32" />
 							<text class="shop-name">{{ order.shopName }}</text>
 						</view>
-						<text class="order-status">{{ order.statusText }}</text>
+						<text class="order-status" :class="`status-${order.orderStatus}`">{{ order.statusText }}</text>
+					</view>
+
+					<view class="order-meta-row">
+						<text class="order-no">{{ order.orderNo }}</text>
+						<text class="order-type" :class="`type-${order.orderType}`">{{ order.orderTypeText }}</text>
 					</view>
 					
 					<!-- 订单商品列表 -->
@@ -75,37 +97,43 @@
 					
 					<!-- 订单金额 -->
 					<view class="order-amount">
-						<text>共{{ order.totalQuantity }}件商品 商品总额：</text>
-						<text>¥{{ order.totalAmount }}</text>
-						<text v-if="order.discountAmount > 0" class="discount-amount"> 优惠-¥{{ order.discountAmount }}</text>
-						<text class="total-price"> 应付¥{{ order.finalAmount }}</text>
+						<text>共 {{ order.totalQuantity }} 件</text>
+						<text>商品总额 ¥{{ order.totalAmount }}</text>
+						<text v-if="order.discountAmount > 0" class="discount-amount">优惠 -¥{{ order.discountAmount }}</text>
+						<text class="total-price">应付 ¥{{ order.finalAmount }}</text>
 						<text class="shipping-fee" v-if="order.shippingFee > 0"> (含运费¥{{ order.shippingFee }})</text>
 					</view>
 					
-					<!-- 订单时间 -->
-					<view class="order-time">
-						<text class="time-label">{{ getTimeLabel(order) }}：</text>
-						<text class="time-value">{{ getOrderTime(order) }}</text>
-					</view>
-					
-					<!-- 订单操作按钮 -->
-					<view class="order-actions">
+					<view class="order-footer">
+						<!-- 订单时间 -->
+						<view class="order-time">
+							<text class="time-value">{{ getOrderTime(order) }}</text>
+						</view>
+
+						<!-- 订单操作按钮 -->
+						<view class="order-actions">
 						<template v-if="activeTab === 5">
+							<button
+								class="action-btn default"
+								@click="handleOrderAction('detail', order)"
+							>
+								查看详情
+							</button>
 							<!-- 评价Tab的特殊处理 -->
 							<template v-if="activeReviewSubTab === 0">
 								<!-- 待评价 -->
-								<button 
-									class="action-btn primary"
-									@click="handleOrderAction('comment', order)"
-								>
-									去评价
-								</button>
 								<button
 									v-if="order.refundStatus === 0"
 									class="action-btn default"
 									@click="handleOrderAction('refund', order)"
 								>
-									退款
+									申请退款
+								</button>
+								<button
+									class="action-btn primary"
+									@click="handleOrderAction('comment', order)"
+								>
+									去评价
 								</button>
 							</template>
 							<template v-else>
@@ -130,6 +158,7 @@
 								{{ action.label }}
 							</button>
 						</template>
+						</view>
 					</view>
 				</view>
 				
@@ -138,9 +167,7 @@
 					<view v-if="loading" class="loading-more">
 						<text class="loading-text">加载中...</text>
 					</view>
-					<view v-else-if="pageInfo.current >= pageInfo.pages" class="no-more">
-						<text class="no-more-text">没有更多了</text>
-					</view>
+					<ListBoundary v-else-if="pageInfo.current >= pageInfo.pages" text="没有更多订单了" />
 					<view v-else class="load-more">
 						<text class="load-more-text">上拉加载更多</text>
 					</view>
@@ -151,21 +178,23 @@
 </template>
 
 <script setup>
-import { getCurrentInstance, nextTick, reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
+import EmptyState from '@/components/empty-state.vue'
+import ListBoundary from '@/components/list-boundary.vue'
+import AppIcon from '@/components/app-icon.vue'
 import { cancelOrder, confirmReceive, fetchOrderList, fetchPaymentInfo } from '../../utils/api.js'
 import { getStoragePreviewUrl } from '../../utils/config.js'
-
-const instance = getCurrentInstance()
 
 const statusTabs = [
   { label: '全部', value: 0 },
   { label: '待付款', value: 1 },
   { label: '待发货', value: 2 },
   { label: '待收货', value: 3 },
-  { label: '退款/售后', value: 4 },
-  { label: '评价', value: 5 }
+  { label: '退款/售后', value: 4 }
 ]
+
+const reviewStatusTab = { label: '评价', value: 5 }
 
 const reviewSubTabs = [
   { label: '待评价', value: 0 },
@@ -200,13 +229,31 @@ const afterSaleStatusMap = {
   4: '已驳回'
 }
 
+const orderTypeMap = {
+  1: '普通订单',
+  2: '秒杀订单',
+  3: '拼团订单'
+}
+
 const activeTab = ref(0)
 const activeReviewSubTab = ref(0)
-const scrollLeft = ref(0)
 const orders = ref([])
 const loading = ref(false)
 const refreshing = ref(false)
 const loadError = ref('')
+const visibleStatusTabs = [...statusTabs, reviewStatusTab]
+const emptyOrderCopy = computed(() => {
+  const copies = {
+    0: ['暂无订单', '下单后的订单会统一显示在这里'],
+    1: ['暂无待付款订单', '当前没有需要继续支付的订单'],
+    2: ['暂无待发货订单', '已付款订单会在商家发货前显示在这里'],
+    3: ['暂无待收货订单', '商家发货后可在这里查看物流进度'],
+    4: ['暂无退款或售后订单', '提交退款或售后申请后可在这里查看进度'],
+    5: [activeReviewSubTab.value === 0 ? '暂无待评价订单' : '暂无已评价订单', '完成订单后可在这里查看评价状态']
+  }
+  const [title, description] = copies[activeTab.value] || copies[0]
+  return { title, description }
+})
 
 const pageInfo = reactive({
   current: 1,
@@ -225,18 +272,6 @@ function goToDetail(orderId) {
   uni.navigateTo({
     url: `/pages/order/detail?orderId=${orderId}`
   })
-}
-
-function getTimeLabel(order) {
-  if (order.orderStatus === 1) {
-    return '创建时间'
-  }
-
-  if (order.orderStatus === 2) {
-    return '支付时间'
-  }
-
-  return '创建时间'
 }
 
 function formatTime(timeStr) {
@@ -261,30 +296,7 @@ function formatTime(timeStr) {
 }
 
 function getOrderTime(order) {
-  if (order.orderStatus === 1) {
-    return formatTime(order.createTime)
-  }
-
-  if (order.orderStatus === 2) {
-    return formatTime(order.paySuccessTime || order.createTime)
-  }
-
   return formatTime(order.createTime)
-}
-
-function scrollToActiveTab() {
-  const query = uni.createSelectorQuery().in(instance?.proxy)
-  query.select('.status-tabs').boundingClientRect((containerRect) => {
-    query.selectAll('.tab-item').boundingClientRect((tabRects) => {
-      if (!containerRect || !tabRects || !tabRects[activeTab.value]) {
-        return
-      }
-
-      const activeTabRect = tabRects[activeTab.value]
-      const targetScrollLeft = activeTabRect.left - containerRect.left - (containerRect.width - activeTabRect.width) / 2
-      scrollLeft.value = Math.max(0, targetScrollLeft)
-    }).exec()
-  }).exec()
 }
 
 function switchTab(value) {
@@ -293,11 +305,6 @@ function switchTab(value) {
     activeReviewSubTab.value = 0
   }
   fetchOrders('reset')
-  nextTick(() => {
-    setTimeout(() => {
-      scrollToActiveTab()
-    }, 100)
-  })
 }
 
 function switchReviewSubTab(value) {
@@ -344,6 +351,8 @@ function processOrderData(orderRecords = []) {
     return {
       id: order.orderId || order.id,
       orderNo: order.orderNo || '',
+      orderType: Number(order.orderType || 1),
+      orderTypeText: orderTypeMap[Number(order.orderType || 1)] || '普通订单',
       shopId: order.shopId,
       shopName: order.shopName || `店铺${order.shopId}`,
       orderStatus,
@@ -386,12 +395,12 @@ async function fetchOrders(mode = 'reset') {
 
     const response = await fetchOrderList(activeTab.value, targetCurrent, pageInfo.size, conditions)
 
-    pageInfo.current = response.current
-    pageInfo.size = response.size
-    pageInfo.total = response.total
-    pageInfo.pages = response.pages
+    pageInfo.current = Number(response.current || targetCurrent)
+    pageInfo.size = Number(response.size || pageInfo.size)
+    pageInfo.total = Number(response.total || 0)
+    pageInfo.pages = Number(response.pages || 0)
 
-    const processedOrders = processOrderData(response.records)
+    const processedOrders = processOrderData(response.records || [])
     if (targetCurrent === 1) {
       orders.value = processedOrders
     } else {
@@ -436,7 +445,7 @@ function onRefresh() {
 }
 
 function loadMore() {
-  if (loading.value || pageInfo.current >= pageInfo.pages) {
+  if (loading.value || pageInfo.pages <= 0 || pageInfo.current >= pageInfo.pages) {
     return
   }
 
@@ -448,7 +457,7 @@ function retryLoad() {
 }
 
 function getOrderActions(status, refundStatus = 0, isReviewed = false) {
-  const actions = []
+  const actions = [{ label: '查看详情', value: 'detail', type: 'default' }]
 
   switch (Number(status)) {
     case 1:
@@ -458,36 +467,28 @@ function getOrderActions(status, refundStatus = 0, isReviewed = false) {
       )
       break
     case 2:
-      actions.push({ label: '提醒发货', value: 'remind', type: 'default' })
       if (Number(refundStatus) === 0) {
-        actions.push({ label: '退款', value: 'refund', type: 'primary' })
+        actions.push({ label: '申请退款', value: 'refund', type: 'default' })
       }
       break
     case 3:
-      actions.push(
-        { label: '查看物流', value: 'logistics', type: 'default' },
-        { label: '确认收货', value: 'confirm', type: 'primary' }
-      )
+      actions.push({ label: '查看物流', value: 'logistics', type: 'default' })
       if (Number(refundStatus) === 0) {
-        actions.push({ label: '退款', value: 'refund', type: 'default' })
+        actions.push({ label: '申请退款', value: 'refund', type: 'default' })
       }
+      actions.push({ label: '确认收货', value: 'confirm', type: 'primary' })
       break
     case 4:
-      actions.push(
-        { label: '删除订单', value: 'delete', type: 'default' },
-        { label: '再次购买', value: 'rebuy', type: 'default' }
-      )
       if (!isReviewed) {
-        actions.push(
-          { label: '去评价', value: 'comment', type: 'primary' },
-          ...(Number(refundStatus) === 0 ? [{ label: '退款', value: 'refund', type: 'default' }] : [])
-        )
+        if (Number(refundStatus) === 0) {
+          actions.push({ label: '申请退款', value: 'refund', type: 'default' })
+        }
+        actions.push({ label: '去评价', value: 'comment', type: 'primary' })
+      } else {
+        actions.push({ label: '查看评价', value: 'viewReview', type: 'default' })
       }
       break
     case 7:
-      actions.push(
-        { label: '售后详情', value: 'afterSaleDetail', type: 'primary' }
-      )
       break
     case 6:
       if (Number(refundStatus) === 4) {
@@ -499,7 +500,17 @@ function getOrderActions(status, refundStatus = 0, isReviewed = false) {
   }
 
   if (Number(refundStatus) !== 0) {
-    actions.unshift({ label: '退款进度', value: 'refundDetail', type: 'default' })
+    const primaryIndex = actions.findIndex((action) => action.type === 'primary')
+    const refundAction = {
+      label: '退款进度',
+      value: 'refundDetail',
+      type: primaryIndex === -1 ? 'primary' : 'default'
+    }
+    if (primaryIndex === -1) {
+      actions.push(refundAction)
+    } else {
+      actions.splice(primaryIndex, 0, refundAction)
+    }
   }
 
   return actions
@@ -542,6 +553,9 @@ function refreshCurrentOrders() {
 
 function handleOrderAction(action, order) {
   switch (action) {
+    case 'detail':
+      goToDetail(order.id)
+      break
     case 'pay':
       uni.showLoading({
         title: '加载支付信息中...'
@@ -594,12 +608,6 @@ function handleOrderAction(action, order) {
         }
       })
       break
-    case 'remind':
-      uni.showToast({
-        title: '已提醒商家发货',
-        icon: 'success'
-      })
-      break
     case 'refund':
       uni.navigateTo({
         url: `/pages/order/refund-apply?orderId=${order.id}`
@@ -639,39 +647,9 @@ function handleOrderAction(action, order) {
         }
       })
       break
-    case 'delete':
-      uni.showModal({
-        title: '删除订单',
-        content: '确定要删除该订单吗？',
-        confirmText: '确定',
-        cancelText: '取消',
-        success: (res) => {
-          if (!res.confirm) {
-            return
-          }
-
-          uni.showToast({
-            title: '订单已删除',
-            icon: 'success'
-          })
-          refreshCurrentOrders()
-        }
-      })
-      break
-    case 'rebuy':
-      uni.showToast({
-        title: '再次购买功能开发中',
-        icon: 'none'
-      })
-      break
     case 'refundDetail':
       uni.navigateTo({
         url: `/pages/order/refund-detail?orderId=${order.id}`
-      })
-      break
-    case 'afterSaleDetail':
-      uni.navigateTo({
-        url: `/pages/order/detail?orderId=${order.id}`
       })
       break
     case 'logistics':
@@ -700,11 +678,6 @@ onLoad((options = {}) => {
   }
 
   fetchOrders('reset')
-  nextTick(() => {
-    setTimeout(() => {
-      scrollToActiveTab()
-    }, 100)
-  })
 })
 </script>
 
@@ -861,7 +834,6 @@ onLoad((options = {}) => {
 
 	/* 加载更多状态 */
 	.load-more-container {
-		padding: 20rpx 0;
 		text-align: center;
 	}
 
@@ -1066,17 +1038,44 @@ page,
   background: var(--ym-paper);
 }
 
+.order-list {
+  display: flex;
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
+  flex-direction: column;
+}
+
+.order-list.is-empty,
+.order-list.is-empty .order-content {
+  background: var(--ym-surface);
+}
+
 .status-tabs-container {
   height: 88rpx;
+  flex: 0 0 88rpx;
   border-bottom: 1rpx solid var(--ym-line);
   background: rgba(255, 255, 255, 0.98);
   box-shadow: none;
+  position: relative;
+}
+
+.status-tabs {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-evenly;
+  box-sizing: border-box;
 }
 
 .tab-item {
-  min-width: 128rpx;
+  width: auto;
+  min-width: auto;
+  flex: 0 0 auto;
+  padding: 0;
   color: var(--ym-muted);
-  font-size: 26rpx;
+  font-size: 25rpx;
+  white-space: nowrap;
 }
 
 .tab-item.active,
@@ -1093,8 +1092,10 @@ page,
 }
 
 .review-sub-tabs {
+  flex: 0 0 70rpx;
   top: 88rpx;
   border-bottom-color: var(--ym-line);
+  position: relative;
 }
 
 .review-sub-tab-item {
@@ -1102,17 +1103,21 @@ page,
 }
 
 .order-content {
+  height: 0;
+  min-height: 0;
+  flex: 1;
   box-sizing: border-box;
-  padding: 20rpx 24rpx 40rpx;
+  padding: 0;
 }
 
-.empty-state,
 .order-item {
-  border: 1rpx solid var(--ym-line);
-  border-radius: var(--ym-radius-card);
+  border: 0;
+  border-radius: 0;
   background: var(--ym-surface);
   box-shadow: none;
 }
+
+.empty-state { margin: 24rpx; border: 0; border-radius: 0; background: var(--ym-surface); box-shadow: none; }
 
 .empty-icon-image {
   width: 104rpx;
@@ -1231,5 +1236,159 @@ page,
 .action-btn::after,
 .go-shop-btn::after {
   border: 0;
+}
+
+.order-content { padding: 0; }
+
+.order-item {
+  margin: 20rpx 0 0;
+  overflow: visible;
+}
+
+.order-header {
+  min-height: 92rpx;
+  box-sizing: border-box;
+  padding: 0 32rpx;
+}
+
+.order-header::after,
+.order-goods::after,
+.order-amount::after,
+.order-time::after { display: none; }
+
+.order-meta-row {
+  display: flex;
+  min-height: 68rpx;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 32rpx;
+  color: var(--ym-muted);
+  font-size: 20rpx;
+}
+
+.order-no {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.order-type {
+  flex: 0 0 auto;
+  padding: 5rpx 10rpx;
+  border-radius: 8rpx;
+  color: var(--ym-muted);
+  background: var(--ym-surface-subtle);
+  font-size: 18rpx;
+}
+
+.order-type.type-2 { color: var(--ym-price); background: var(--ym-price-soft); }
+.order-type.type-3 { color: var(--ym-brand); background: var(--ym-brand-soft); }
+
+.order-status.status-1,
+.order-status.status-5,
+.order-status.status-8 {
+  color: var(--ym-muted);
+  background: var(--ym-surface-subtle);
+}
+
+.order-status.status-2 {
+  color: var(--ym-warning);
+  background: #fbf4e9;
+}
+
+.order-status.status-3,
+.order-status.status-4 {
+  color: var(--ym-brand);
+  background: var(--ym-brand-soft);
+}
+
+.order-status.status-6,
+.order-status.status-7 {
+  color: var(--ym-price);
+  background: var(--ym-price-soft);
+}
+
+.order-goods {
+  min-height: 196rpx;
+  box-sizing: border-box;
+  padding: 22rpx 32rpx;
+  border: 0;
+}
+
+.order-goods + .order-goods::before {
+  position: absolute;
+  top: 0;
+  right: 32rpx;
+  left: 206rpx;
+  height: 1rpx;
+  background: var(--ym-line);
+  content: '';
+}
+
+.goods-image {
+  width: 152rpx;
+  height: 152rpx;
+  margin-right: 22rpx;
+}
+
+.goods-name {
+  font-size: 26rpx;
+  -webkit-line-clamp: 1;
+}
+
+.goods-spec { margin-bottom: 12rpx; font-size: 21rpx; }
+.goods-price { font-size: 28rpx; }
+.goods-quantity { font-size: 20rpx; }
+
+.order-amount {
+  min-height: 92rpx;
+  box-sizing: border-box;
+  padding: 16rpx 32rpx;
+  border: 0;
+  gap: 12rpx;
+  font-size: 20rpx;
+}
+
+.total-price { margin: 0; font-size: 26rpx; }
+
+.order-footer {
+  display: flex;
+  min-height: 100rpx;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+  padding: 8rpx 32rpx 24rpx;
+}
+
+.order-time {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  font-size: 18rpx;
+}
+
+.time-value { margin-left: 0; color: var(--ym-muted); }
+
+.order-actions {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  margin-left: auto;
+  padding: 0;
+  gap: 12rpx;
+  flex-wrap: wrap;
+}
+
+.action-btn {
+  flex: 0 0 auto;
+  min-width: 116rpx;
+  height: 56rpx;
+  margin: 0;
+  padding: 0 18rpx;
+  border-radius: 12rpx;
+  font-size: 20rpx;
+  line-height: 54rpx;
 }
 </style>

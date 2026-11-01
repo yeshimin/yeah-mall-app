@@ -18,7 +18,7 @@
       class="system-status-bar" 
       :style="{ 
         height: statusBarInfo.sysHeight + 'px', 
-        backgroundColor: navBarBackgroundColor,
+        backgroundColor: 'transparent',
       }"
     ></view>
     <!-- 标题栏 横着一条 -->
@@ -34,7 +34,7 @@
       <view class="left-content" :style="{
         width: (showSearch ? statusBarInfo.searchLeftWidth : statusBarInfo.leftMaxWidth) + 'px',
         height: (statusBarInfo.appHeight) + 'px',
-        backgroundColor: navBarBackgroundColor,
+        backgroundColor: 'transparent',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'flex-start',
@@ -42,8 +42,8 @@
         margin: '0'
       }">
         <!-- 返回按钮 -->
-        <view v-if="showBack" class="back-button" @click="handleBack">
-          <view class="back-icon"></view>
+        <view v-if="showBack" class="back-button" :class="{ 'back-button--flat': flatBack }" @click="handleBack">
+          <AppIcon name="back" tone="ink" :size="40" />
         </view>
       </view>
 
@@ -51,7 +51,7 @@
       <view class="app-status-bar" :style="{
         height: (statusBarInfo.appHeight) + 'px',
         width: (showSearch ? statusBarInfo.searchMaxWidth : statusBarInfo.middleMaxWidth) + 'px',
-        backgroundColor: navBarBackgroundColor,
+        backgroundColor: 'transparent',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -71,14 +71,17 @@
             hover-class="mall-wordmark--pressed"
             @click="handleBrandClick"
           >
-            <text>YEAH</text>
-            <text>MALL</text>
+            <image v-if="brandLogo" class="mall-brand-logo" :src="brandLogo" mode="aspectFill" />
+            <template v-else>
+              <text>YEAH</text>
+              <text>MALL</text>
+            </template>
           </view>
           <!-- 搜索框 -->
           <view class="search-container" @click="handleSearch">
             <view class="search-box">
               <!-- 搜索图标 -->
-              <view class="search-icon"></view>
+              <AppIcon name="search" tone="muted" :size="36" />
               <!-- 搜索提示 -->
               <text class="search-hint">{{ searchPlaceholder }}</text>
             </view>
@@ -87,6 +90,7 @@
         <!-- 标题 -->
         <view v-else class="title-container">
           <text class="title">{{ title }}</text>
+          <text v-if="actionText" class="title-action" @click.stop="handleAction">{{ actionText }}</text>
         </view>
       </view>
     </view>
@@ -95,6 +99,7 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import AppIcon from './app-icon.vue'
 
 defineOptions({
   name: 'custom-nav-bar'
@@ -113,6 +118,10 @@ const props = defineProps({
     type: Boolean,
     default: false
   },
+  brandLogo: {
+    type: String,
+    default: ''
+  },
   searchPlaceholder: {
     type: String,
     default: '搜索商品'
@@ -120,6 +129,18 @@ const props = defineProps({
   title: {
     type: String,
     default: ''
+  },
+  actionText: {
+    type: String,
+    default: ''
+  },
+  flatBack: {
+    type: Boolean,
+    default: false
+  },
+  showShadow: {
+    type: Boolean,
+    default: true
   },
   transparent: {
     type: Boolean,
@@ -135,7 +156,7 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['height-calculated', 'search', 'back', 'brand'])
+const emit = defineEmits(['height-calculated', 'search', 'back', 'brand', 'action'])
 
 const statusBarInfo = ref({
   sysHeight: 0,
@@ -184,7 +205,7 @@ const navBarBackgroundColor = computed(() => {
 })
 
 const navBarShadow = computed(() => {
-  if (!props.transparent) {
+  if (!props.transparent || !props.showShadow) {
     return 'none'
   }
 
@@ -298,6 +319,10 @@ function handleBack() {
   emit('back')
 }
 
+function handleAction() {
+  emit('action')
+}
+
 onMounted(() => {
   calcStatusBarInfo()
   if (typeof uni.onWindowResize === 'function') {
@@ -371,6 +396,13 @@ onUnmounted(() => {
   color: var(--ym-brand, #24634f);
 }
 
+.mall-brand-logo {
+  width: 62rpx;
+  height: 62rpx;
+  border-radius: 16rpx;
+  background: var(--ym-brand-soft, #e8f2ed);
+}
+
 /* 搜索框样式 */
 .search-container {
   min-width: 0;
@@ -437,12 +469,19 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 14rpx;
 }
 
 .title {
   font-size: 32rpx;
   font-weight: bold;
   color: var(--ym-ink, #17251f);
+}
+
+.title-action {
+  color: var(--ym-brand, #24634f);
+  font-size: 20rpx;
+  font-weight: 500;
 }
 
 /* 返回按钮样式 */
@@ -459,11 +498,10 @@ onUnmounted(() => {
   margin-left: 16px;
 }
 
-.back-icon {
-  width: 16rpx;
-  height: 16rpx;
-  border-bottom: 3rpx solid var(--ym-ink, #17251f);
-  border-left: 3rpx solid var(--ym-ink, #17251f);
-  transform: rotate(45deg);
+.back-button--flat {
+  margin-left: 16rpx;
+  background: transparent;
+  box-shadow: none;
 }
+
 </style>

@@ -6,6 +6,7 @@
 			:show-search="false"
 			:title="''"
 			:transparent="true"
+			:show-shadow="false"
 			:background-color="'#ffffff'"
 			:background-opacity="tabsOpacity"
 			@height-calculated="handleNavBarHeightCalculated"
@@ -26,6 +27,7 @@
 
 		<view
 			class="floating-section-tabs"
+			:class="{ visible: tabsOpacity > 0 }"
 			:style="{
 				top: `${navBarHeight}px`,
 				opacity: tabsOpacity,
@@ -48,68 +50,75 @@
 			scroll-y
 			scroll-with-animation
 			:show-scrollbar="false"
-			:scroll-into-view="scrollIntoView"
+			:scroll-top="detailScrollTarget"
 			@scroll="handleDetailScroll"
 		>
 			<view id="section-base" class="base-section">
 			<!-- 商品图片轮播 -->
-			<swiper v-if="banners.length" class="product-swiper" indicator-dots autoplay>
-				<swiper-item v-for="(banner, index) in banners" :key="index">
-					<image class="swiper-image" :src="banner"></image>
-				</swiper-item>
-			</swiper>
-			<view v-if="banners.length === 0" class="product-image-placeholder">暂无商品图片</view>
+			<view class="product-gallery">
+				<swiper v-if="banners.length" class="product-swiper" indicator-dots autoplay>
+					<swiper-item v-for="(banner, index) in banners" :key="index">
+						<image class="swiper-image" :src="banner" mode="aspectFill"></image>
+					</swiper-item>
+				</swiper>
+				<view v-if="banners.length === 0" class="product-image-placeholder">暂无商品图片</view>
+				<view class="detail-side-actions">
+					<!-- #ifdef MP-WEIXIN -->
+					<button class="detail-side-action" open-type="share" aria-label="分享商品"><AppIcon name="share" tone="ink" :size="40" /></button>
+					<!-- #endif -->
+					<!-- #ifndef MP-WEIXIN -->
+					<view class="detail-side-action" aria-label="分享商品" @click="shareProduct"><AppIcon name="share" tone="ink" :size="40" /></view>
+					<!-- #endif -->
+					<view class="detail-side-action" :class="{ active: isCollected }" aria-label="收藏商品" @click="addToFavorites"><AppIcon name="heart" :tone="isCollected ? 'brand' : 'ink'" :size="40" /></view>
+				</view>
+			</view>
 			
 			<!-- 价格区域 -->
 			<view class="price-section">
-				<text class="current-price">￥{{ formatOptionalPrice(product.minPrice) }}</text>
-				<text v-if="product.maxPrice != null" class="original-price">￥{{ formatOptionalPrice(product.maxPrice) }}</text>
-				<view class="sales-info">
-					<text v-if="product.sales != null" class="sales-count">销量: {{ product.sales }}</text>
-					<text v-if="product.collectCount != null" class="collect-count">收藏: {{ product.collectCount }}</text>
-				</view>
+				<text class="current-price">￥{{ productPriceText }}</text>
 			</view>
 			
 			<!-- 商品名称区域 -->
 			<view class="name-section">
 				<text class="product-name">{{ product.name || '商品名称暂不可用' }}</text>
+				<text v-if="product.subtitle" class="product-subtitle">{{ product.subtitle }}</text>
+				<view class="sales-info">
+					<text class="sales-count">已售 {{ product.sales || 0 }}</text>
+					<text class="sales-count">好评率 {{ reviewSummary.goodRate == null ? '--' : reviewSummary.goodRate + '%' }}</text>
+					<text class="sales-count">总库存 {{ totalStock }}</text>
+				</view>
+			</view>
+			<view v-if="scene !== 'seckill' && scene !== 'groupBuy'" class="spec-choice-row" @click="openSpecChoice">
+				<text class="spec-choice-label">已选</text>
+				<text class="spec-choice-value">{{ selectedSpecSummary }}</text>
+				<AppIcon name="chevron" tone="muted" :size="36" />
 			</view>
 			</view>
             
 			<!-- 评价区域 -->
-            <view id="section-review" class="review-section">
+            <view id="section-review" class="review-section" :class="{ 'review-section-separated': scene === 'seckill' || scene === 'groupBuy' }">
                 <view class="review-header">
                     <view class="review-title">
-						<text class="title-text">评价 ({{ reviewSummary.totalCount == null ? '--' : reviewSummary.totalCount }})</text>
-						<text v-if="reviewSummary.goodRate != null" class="good-rate">好评度 {{ reviewSummary.goodRate }}%</text>
+						<view class="shelf-mark"></view>
+						<text class="title-text">买家评价</text>
                     </view>
                     <view class="review-more" @click="openReviewList()">
-                        <text>查看全部</text>
-                        <text class="arrow">›</text>
+						<text>全部 {{ reviewSummary.totalCount == null ? '--' : reviewSummary.totalCount }}</text>
+                        <AppIcon class="arrow" name="chevron" tone="muted" :size="30" />
                     </view>
                 </view>
                 
                 <view class="review-list" v-if="reviewSummary.totalCount > 0">
-                    <view class="review-item" v-for="(item, index) in reviewSummary.topReviews" :key="index">
+                    <view class="review-item" v-for="(item, index) in reviewSummary.topReviews" :key="index" @click="openReviewList()">
                         <view class="rp-user">
                             <image :src="item.userAvatar || '/static/logo.png'" class="rp-avatar"></image>
                             <text class="rp-name">{{ item.userName }}</text>
-                            <text class="rp-time">{{ item.createTime }}</text>
+                            <text class="rp-time">{{ formatReviewDate(item.createTime) }}</text>
                         </view>
                         <view class="rp-content">
                             {{ item.content }}
                         </view>
-                        <view v-if="item.replies && item.replies.length" class="rp-replies">
-                            <view v-for="reply in item.replies" :key="reply.id" class="rp-reply">
-                                <text class="rp-reply-label">{{ reply.senderType === 1 ? '买家回复：' : '商家回复：' }}</text>
-                                <text>{{ reply.content }}</text>
-                            </view>
-                        </view>
-                        <view v-if="item.canReply || item.canEditReply" class="rp-reply-action" @click="openReviewList(item.id)">
-                            {{ item.canEditReply ? '修改我的回复 ›' : '继续回复 ›' }}
-                        </view>
-                        <text v-else-if="item.replyStatusText" class="rp-reply-status">{{ item.replyStatusText }}</text>
-                        <view v-if="item.images && item.images.length" class="rp-images">
+                        <view v-if="item.images && item.images.length" class="rp-images" @click.stop>
                             <view
                                 v-for="(image, imageIndex) in item.images"
                                 :key="image"
@@ -123,6 +132,16 @@
                                 ></image>
                             </view>
                         </view>
+                        <view v-if="item.replies && item.replies.length" class="rp-replies">
+                            <view v-for="reply in item.replies.slice(0, 2)" :key="reply.id" class="rp-reply">
+                                <text class="rp-reply-label">{{ reply.senderType === 1 ? '买家回复：' : '商家回复：' }}</text>
+                                <text>{{ reply.content }}</text>
+                            </view>
+                            <view v-if="item.replies.length > 2" class="rp-more-replies">
+                                <text>查看全部 {{ item.replies.length }} 条回复</text>
+                                <AppIcon name="chevron" tone="brand" :size="22" />
+                            </view>
+                        </view>
                     </view>
                 </view>
 				<view v-else-if="reviewSummary.totalCount === 0" class="review-empty">
@@ -134,14 +153,11 @@
             </view>
 			
 			<!-- 商品详情介绍图文区域 -->
-			<view id="section-detail" class="detail-section">
-				<text class="section-title">商品详情</text>
+			<view id="section-detail" class="detail-section" :class="{ 'with-group-choice': scene === 'groupBuy' }">
+				<view class="detail-section-heading"><view class="shelf-mark"></view><text class="section-title">商品详情</text></view>
 				<view class="detail-content">
 					<rich-text v-if="product.detailDesc" :nodes="product.detailDesc"></rich-text>
 					<text v-else class="review-empty">暂无商品详情</text>
-				</view>
-				<view class="end-of-content">
-					<text class="end-text">-- 已经到底了 --</text>
 				</view>
 			</view>
 		</scroll-view>
@@ -150,7 +166,7 @@
 				<view class="group-choice-title">拼团方式</view>
 				<view class="group-choice-summary">
 					<text>{{ groupChoiceText }}</text>
-					<text class="group-choice-link">{{ groupBuyPurchasable ? '选择拼团 ›' : '活动已结束' }}</text>
+					<view class="group-choice-link"><text>{{ groupBuyPurchasable ? '选择拼团' : '活动已结束' }}</text><AppIcon v-if="groupBuyPurchasable" name="chevron" tone="brand" :size="24" /></view>
 				</view>
 			</view>
 
@@ -217,25 +233,26 @@
 				</view>
 			</view>
 
+			<view v-if="!shopPurchasable" class="product-shop-closed">
+				<text class="product-shop-closed-title">{{ shopStatusText }}</text>
+				<text class="product-shop-closed-copy">商品暂不可购买，你仍可查看详情或收藏</text>
+			</view>
+
 			<!-- 底部操作栏 -->
-		<view class="bottom-bar">
-			<view class="bar-item" @click="goToStore">
-				<image class="bottom-action-icon" src="/static/icons/store.png" mode="aspectFit" />
-				<text>店铺</text>
-			</view>
-			<view class="bar-item" @click="contactService">
-				<image class="bottom-action-icon" src="/static/quick/service.png" mode="aspectFit" />
-				<text>客服</text>
-			</view>
-			<view class="bottom-bar-item" @click="addToFavorites">
-							<image class="bottom-action-icon" :src="isCollected ? '/static/icons/heart-active.png' : '/static/icons/heart.png'" mode="aspectFit" />
-							<text class="bottom-bar-text">{{ isCollected ? '已收藏' : '收藏' }}</text>
-						</view>
-				<view class="bar-item cart-item" @click="addToCart" v-if="scene !== 'seckill' && scene !== 'groupBuy'">
+			<view class="bottom-bar" :class="{ 'single-shop-bottom-bar': shopApp, 'campaign-bottom-bar': scene === 'seckill' || scene === 'groupBuy' }">
+				<view v-if="!shopApp" class="bar-item" @click="goToStore">
+					<AppIcon name="store" tone="muted" :size="40" />
+					<text>店铺</text>
+				</view>
+				<view class="bar-item" @click="contactService">
+					<AppIcon name="message" tone="muted" :size="40" />
+					<text>客服</text>
+				</view>
+				<view class="bar-item cart-item" :class="{ disabled: !shopPurchasable }" @click="addToCart" v-if="scene !== 'seckill' && scene !== 'groupBuy'">
 				<text class="cart-text">加入购物车</text>
 			</view>
-			<view class="bar-item buy-item" @click="buyNow">
-				<text class="buy-text">购买</text>
+			<view class="bar-item buy-item" :class="{ disabled: !shopPurchasable }" @click="buyNow">
+				<text class="buy-text">{{ shopPurchasable ? '购买' : '暂停营业' }}</text>
 			</view>
 		</view>
 		
@@ -244,7 +261,7 @@
 			<view class="popup-content" @click.stop>
 				<text class="close-btn" @click="closeSpecPopup">×</text>
 				<view class="popup-header">
-					<image class="popup-image" :src="banners[0] || '/static/logo.png'"></image>
+					<image class="popup-image" :src="banners[0] || '/static/logo.png'" mode="aspectFill"></image>
 					<view class="popup-info">
 						<text class="popup-price">￥{{ getCurrentSkuInfo().price !== null ? getCurrentSkuInfo().price : '无价格' }}</text>
 						<text class="popup-stock" v-if="getCurrentSkuInfo().stock > 0">库存: {{ getCurrentSkuInfo().stock }}件</text>
@@ -300,9 +317,9 @@
 					<view class="quantity-selector" v-if="scene !== 'seckill' && scene !== 'groupBuy'">
 					<text class="quantity-title">数量</text>
 					<view class="quantity-controls">
-						<text class="control-btn" @click="decreaseQuantity">-</text>
+						<view class="control-btn" @click="decreaseQuantity"><AppIcon name="minus" tone="ink" :size="24" /></view>
 						<text class="quantity">{{ selectedQuantity }}</text>
-						<text class="control-btn" @click="increaseQuantity">+</text>
+						<view class="control-btn" @click="increaseQuantity"><AppIcon name="plus" tone="ink" :size="24" /></view>
 					</view>
 				</view>
 				
@@ -322,7 +339,7 @@
 			<view class="popup-content" @click.stop>
 				<text class="close-btn" @click="closeCartPopup">×</text>
 				<view class="popup-header">
-					<image class="popup-image" :src="banners[0] || '/static/logo.png'"></image>
+					<image class="popup-image" :src="banners[0] || '/static/logo.png'" mode="aspectFill"></image>
 					<view class="popup-info">
 						<text class="popup-price">￥{{ getCurrentSkuInfo().price !== null ? getCurrentSkuInfo().price : '无价格' }}</text>
 						<text class="popup-stock" v-if="getCurrentSkuInfo().stock > 0">库存: {{ getCurrentSkuInfo().stock }}件</text>
@@ -378,9 +395,9 @@
 					<view class="quantity-selector" v-if="scene !== 'seckill' && scene !== 'groupBuy'">
 					<text class="quantity-title">数量</text>
 					<view class="quantity-controls">
-						<text class="control-btn" @click="decreaseQuantity">-</text>
+						<view class="control-btn" @click="decreaseQuantity"><AppIcon name="minus" tone="ink" :size="24" /></view>
 						<text class="quantity">{{ selectedQuantity }}</text>
-						<text class="control-btn" @click="increaseQuantity">+</text>
+						<view class="control-btn" @click="increaseQuantity"><AppIcon name="plus" tone="ink" :size="24" /></view>
 					</view>
 				</view>
 				
@@ -391,7 +408,7 @@
 						<text class="quantity">1</text>
 					</view>
 				</view>
-				<view class="confirm-btn" @click="confirmAddToCart">{{ purchaseMode === 'buy' ? '立即购买' : '加入购物车' }}</view>
+				<view class="confirm-btn" :class="{ disabled: !shopPurchasable }" @click="confirmAddToCart">{{ shopPurchasable ? (purchaseMode === 'buy' ? '立即购买' : '加入购物车') : '店铺暂停营业' }}</view>
 			</view>
 		</view>
 		</template>
@@ -400,14 +417,17 @@
 
 <script setup>
 import { computed, getCurrentInstance, nextTick, reactive, ref } from 'vue'
-import { onLoad, onReady } from '@dcloudio/uni-app'
+import { onLoad, onReady, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app'
 import CustomNavBar from '../../components/custom-nav-bar.vue'
+import AppIcon from '@/components/app-icon.vue'
 import { fetchReviewSummary } from '@/utils/api.js'
 import { authRequest, getToken, handleAuthFailure } from '@/utils/auth.js'
 import { BASE_API, getStoragePreviewUrl } from '@/utils/config.js'
 import { getPrivacyPreferences } from '@/utils/preferences.js'
+import { isShopAppBuild } from '@/utils/mall-app-context.js'
 
 const instance = getCurrentInstance()
+const shopApp = isShopAppBuild()
 
 const showSpec = ref(false)
 const showCartPopup = ref(false)
@@ -430,6 +450,8 @@ const reviewSummary = reactive({
   topReviews: []
 })
 const shop = ref({})
+const shopPurchasable = computed(() => shop.value?.isEnabled !== false && shop.value?.isOpen !== false)
+const shopStatusText = computed(() => shop.value?.isEnabled === false ? '店铺已被平台停用' : '店铺暂停营业')
 const scene = ref('')
 const activityBeginTime = ref('')
 const activityEndTime = ref('')
@@ -450,7 +472,7 @@ const groupOptions = reactive({
   groups: []
 })
 const navBarHeight = ref(0)
-const scrollIntoView = ref('')
+const detailScrollTarget = ref(0)
 const currentSection = ref('base')
 const detailScrollTop = ref(0)
 const sectionOffsets = reactive({
@@ -466,10 +488,26 @@ const detailTabs = [
 ]
 
 const tabsOpacity = computed(() => {
-  const start = 80
-  const end = 220
-  const progress = (detailScrollTop.value - start) / (end - start)
-  return Math.max(0, Math.min(progress, 1))
+  return detailScrollTop.value >= 240 ? 1 : 0
+})
+
+const totalStock = computed(() => skus.value.reduce((total, sku) => total + Math.max(Number(sku.stock || 0), 0), 0))
+
+const productPriceText = computed(() => {
+  const minPrice = Number(product.value.minPrice)
+  const maxPrice = Number(product.value.maxPrice)
+  if (!Number.isFinite(minPrice)) {
+    return '--'
+  }
+  if (Number.isFinite(maxPrice) && maxPrice > minPrice) {
+    return `${minPrice.toFixed(2)} - ${maxPrice.toFixed(2)}`
+  }
+  return minPrice.toFixed(2)
+})
+
+const selectedSpecSummary = computed(() => {
+  const description = getSelectedSpecDesc()
+  return description ? `${description} · ${selectedQuantity.value} 件` : '请选择规格'
 })
 
 const canCreateGroup = computed(() => groupOptionsLoaded.value && !groupOptions.hasJoinedActivity
@@ -537,6 +575,25 @@ function buildAuthHeader() {
 function processRichText(html) {
   if (!html) return ''
 
+  // 富文本可能保存后台相对地址或旧环境地址，统一按 fileKey 重建当前 App 可访问的预览地址。
+  html = html.replace(/(<img\b[^>]*\bsrc\s*=\s*)(["'])(.*?)\2/gi, (match, prefix, quote, source) => {
+    const normalizedSource = String(source || '').replace(/&amp;/gi, '&')
+    const fileKeyMatch = normalizedSource.match(/[?&]fileKey=([^&#"']+)/i)
+    if (!fileKeyMatch) {
+      return match
+    }
+
+    let fileKey = fileKeyMatch[1]
+    try {
+      fileKey = decodeURIComponent(fileKey)
+    } catch (error) {
+      console.warn('富文本图片fileKey解码失败，使用原始值', error)
+    }
+
+    const previewUrl = getStoragePreviewUrl(fileKey)
+    return previewUrl ? `${prefix}${quote}${previewUrl}${quote}` : match
+  })
+
   html = html.replace(/<img/gi, '<img style="max-width:100%;height:auto;width:100%;display:block;"')
   html = html.replace(/<p/gi, '<p style="max-width:100%;word-break:break-word;overflow-wrap:break-word;line-height:1.5;"')
   html = html.replace(/<div/gi, '<div style="max-width:100%;word-break:break-word;overflow-wrap:break-word;line-height:1.5;"')
@@ -556,15 +613,67 @@ function processRichText(html) {
   return html
 }
 
-function formatOptionalPrice(value) {
-  if (value == null || value === '' || !Number.isFinite(Number(value))) {
-    return '--'
+function formatReviewDate(value) {
+  if (!value) return '-'
+  return String(value).replace('T', ' ').slice(0, 10)
+}
+
+function openSpecChoice() {
+  purchaseMode.value = 'select'
+  showSpec.value = true
+}
+
+function buildSharePath() {
+  const params = [`productId=${encodeURIComponent(currentProductId.value)}`]
+  if (scene.value) params.push(`scene=${encodeURIComponent(scene.value)}`)
+  if (activityId.value) params.push(`activityId=${encodeURIComponent(activityId.value)}`)
+  if (activityBeginTime.value) params.push(`activityBeginTime=${encodeURIComponent(activityBeginTime.value)}`)
+  if (activityEndTime.value) params.push(`activityEndTime=${encodeURIComponent(activityEndTime.value)}`)
+  return `/pages/product/detail?${params.join('&')}`
+}
+
+function shareProduct() {
+  const title = product.value.name || '商品详情'
+  const path = buildSharePath()
+
+  // #ifdef H5
+  const url = typeof window !== 'undefined' ? window.location.href : path
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    navigator.share({ title, url }).catch(() => {})
+    return
   }
-  return Number(value).toFixed(2)
+  uni.setClipboardData({ data: url, showToast: false, success: () => uni.showToast({ title: '链接已复制', icon: 'success' }) })
+  // #endif
+
+  // #ifndef H5
+  uni.setClipboardData({ data: `${title}\n${path}`, showToast: false, success: () => uni.showToast({ title: '分享信息已复制', icon: 'success' }) })
+  // #endif
 }
 
 function goBack() {
-  uni.navigateBack()
+  const pages = getCurrentPages()
+  const currentIndex = pages.length - 1
+  const currentRoute = pages[currentIndex]?.route
+  let targetIndex = currentIndex - 1
+
+  // 跳过页面栈中连续重复的商品详情页，避免返回后仍停留在当前页面。
+  while (targetIndex >= 0 && pages[targetIndex]?.route === currentRoute) {
+    targetIndex -= 1
+  }
+
+  if (targetIndex >= 0) {
+    uni.navigateBack({
+      delta: currentIndex - targetIndex,
+      fail: goToHome
+    })
+    return
+  }
+
+  goToHome()
+}
+
+function goToHome() {
+  uni.switchTab({ url: '/pages/index/index' })
 }
 
 function handleNavBarHeightCalculated(event) {
@@ -610,13 +719,13 @@ function previewReviewImages(images, currentIndex) {
 /**
  * 跳转至当前商品的全部评价列表。
  */
-function openReviewList(replyReviewId = '') {
+function openReviewList() {
   const spuId = getSourceSpuId()
   if (!spuId) {
     return
   }
   uni.navigateTo({
-    url: `/pages/product/reviews?productId=${spuId}${replyReviewId ? `&replyReviewId=${replyReviewId}` : ''}`
+    url: `/pages/product/reviews?productId=${spuId}`
   })
 }
 
@@ -644,7 +753,7 @@ function measureSections() {
 }
 
 function updateCurrentSection(scrollTop) {
-  const marker = scrollTop + navBarHeight.value + 90
+  const marker = scrollTop + navBarHeight.value + 64
   if (marker >= sectionOffsets.detail - 20) {
     currentSection.value = 'detail'
   } else if (marker >= sectionOffsets.review - 20) {
@@ -661,10 +770,10 @@ function handleDetailScroll(event) {
 
 function scrollToSection(sectionKey) {
   currentSection.value = sectionKey
-  scrollIntoView.value = `section-${sectionKey}`
-  setTimeout(() => {
-    scrollIntoView.value = ''
-  }, 300)
+  const sectionTop = Number(sectionOffsets[sectionKey] || 0)
+  const target = Math.max(sectionTop - navBarHeight.value - 44, 0)
+  // 同一 Tab 重复点击时也触发 scroll-view 更新。
+  detailScrollTarget.value = detailScrollTarget.value === target ? target + 1 : target
 }
 
 function initSelectedSpecs() {
@@ -719,6 +828,9 @@ async function fetchProductDetail(productId, sceneValue) {
     }
 
     banners.value = (data.banners || []).map((item) => getStoragePreviewUrl(item)).filter(Boolean)
+    if (!banners.value.length && product.value.mainImage) {
+      banners.value = [getStoragePreviewUrl(product.value.mainImage)].filter(Boolean)
+    }
     specs.value = data.specs || []
     skuOptIds.value = data.skuOptIds || []
     skus.value = (data.skus || []).map((sku) => ({
@@ -964,6 +1076,10 @@ function hasCompleteSpecSelection() {
 }
 
 function validateCurrentSelection() {
+  if (!shopPurchasable.value) {
+    uni.showToast({ title: shopStatusText.value, icon: 'none' })
+    return false
+  }
   if (scene.value === 'groupBuy' && !groupBuyPurchasable.value) {
     uni.showToast({ title: '拼团活动已结束，暂不可购买', icon: 'none' })
     return false
@@ -1005,6 +1121,10 @@ function validateCurrentSelection() {
 }
 
 function addToCart() {
+  if (!shopPurchasable.value) {
+    uni.showToast({ title: shopStatusText.value, icon: 'none' })
+    return
+  }
   if ((scene.value === 'seckill' || scene.value === 'groupBuy') && !isWithinActivityTime()) {
     uni.showToast({
       title: scene.value === 'seckill' ? '当前不在秒杀活动时间范围内' : '当前不在拼团活动时间范围内',
@@ -1127,6 +1247,10 @@ async function confirmAddToCart() {
 }
 
 function buyNow() {
+  if (!shopPurchasable.value) {
+    uni.showToast({ title: shopStatusText.value, icon: 'none' })
+    return
+  }
   if (scene.value === 'groupBuy' && groupOptions.hasJoinedActivity) {
     uni.showToast({ title: '你已参与本活动的拼团', icon: 'none' })
     openGroupSelector()
@@ -1451,6 +1575,18 @@ onReady(() => {
     measureSections()
   })
 })
+
+onShareAppMessage(() => ({
+  title: product.value.name || '商品详情',
+  path: buildSharePath(),
+  imageUrl: banners.value[0] || ''
+}))
+
+onShareTimeline(() => ({
+  title: product.value.name || '商品详情',
+  query: buildSharePath().split('?')[1] || '',
+  imageUrl: banners.value[0] || ''
+}))
 </script>
 
 <style scoped>
@@ -1642,7 +1778,12 @@ onReady(() => {
 		padding: 12rpx 24rpx;
 		background-color: rgba(255, 255, 255, 0.96);
 		border-bottom: 1rpx solid #f1f1f1;
-		transition: opacity 0.2s ease;
+		transform: translateY(-8rpx);
+		transition: transform 0.2s ease;
+	}
+
+	.floating-section-tabs.visible {
+		transform: translateY(0);
 	}
 
 	.floating-tab-item {
@@ -1819,20 +1960,6 @@ onReady(() => {
         font-weight: 600;
     }
 
-    .rp-reply-action {
-        display: inline-block;
-        margin-top: 14rpx;
-        color: #ff5000;
-        font-size: 24rpx;
-    }
-
-    .rp-reply-status {
-        display: block;
-        margin-top: 14rpx;
-        color: #999;
-        font-size: 22rpx;
-    }
-
     .rp-images {
         display: flex;
         flex-wrap: wrap;
@@ -1869,7 +1996,12 @@ onReady(() => {
 	
 	.detail-section {
 		padding: 20rpx;
+		padding-bottom: calc(136rpx + env(safe-area-inset-bottom));
 		background-color: #fff;
+	}
+
+	.detail-section.with-group-choice {
+		padding-bottom: calc(286rpx + env(safe-area-inset-bottom));
 	}
 	
 	.section-title {
@@ -1899,18 +2031,6 @@ onReady(() => {
 		line-height: 40rpx;
 		margin-bottom: 20rpx;
 		padding: 0 20rpx;
-	}
-	
-	.end-of-content {
-		display: flex;
-		justify-content: center;
-		align-items: center;
-		padding: 20rpx 0;
-	}
-	
-	.end-text {
-		font-size: 24rpx;
-		color: #888;
 	}
 	
 	.bottom-bar {
@@ -1994,8 +2114,9 @@ onReady(() => {
 	}
 	
 	.popup-image {
-		width: 150rpx;
-		height: 150rpx;
+		width: 192rpx;
+		height: 144rpx;
+		flex: 0 0 192rpx;
 		margin-right: 20rpx;
 	}
 	
@@ -2277,6 +2398,10 @@ onReady(() => {
   background: var(--ym-surface);
 }
 
+.review-section-separated {
+  border-top: 16rpx solid var(--ym-paper);
+}
+
 .review-header {
   padding-bottom: 18rpx;
   border-bottom: 1rpx solid #edf0ed;
@@ -2312,10 +2437,6 @@ onReady(() => {
   background: var(--ym-paper);
 }
 
-.rp-reply-action {
-  color: var(--ym-brand);
-}
-
 .rp-image-slot {
   border-radius: 16rpx;
   background: var(--ym-paper);
@@ -2327,9 +2448,21 @@ onReady(() => {
 
 .floating-section-tabs {
   border-bottom-color: var(--ym-line);
+  display: grid;
+  height: 88rpx;
+  grid-template-columns: repeat(3, 1fr);
+  box-sizing: border-box;
+  padding: 0;
+  background: #fff;
 }
 
 .floating-tab-item {
+  display: flex;
+  height: 88rpx;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 0;
   color: var(--ym-muted);
 }
 
@@ -2355,6 +2488,9 @@ onReady(() => {
 }
 
 .group-choice-link {
+  display: flex;
+  align-items: center;
+  gap: 4rpx;
   color: var(--ym-brand);
   font-weight: 700;
 }
@@ -2445,6 +2581,36 @@ onReady(() => {
   font-size: 28rpx;
 }
 
+.product-shop-closed {
+	margin: 0 24rpx 24rpx;
+	padding: 20rpx 24rpx;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 20rpx;
+	border-radius: 18rpx;
+	background: #fff5e6;
+	color: #8a5414;
+}
+
+.product-shop-closed-title {
+	font-size: 26rpx;
+	font-weight: 700;
+}
+
+.product-shop-closed-copy {
+	font-size: 22rpx;
+	color: #9a6a2f;
+	text-align: right;
+}
+
+.cart-item.disabled,
+.buy-item.disabled,
+.confirm-btn.disabled {
+	background: #c8cfca !important;
+	color: #ffffff !important;
+}
+
 .popup-image,
 .sku-image {
   overflow: hidden;
@@ -2500,6 +2666,346 @@ onReady(() => {
   padding: 22rpx;
   color: #fff;
   border-radius: var(--ym-radius-control);
+  background: var(--ym-brand);
+}
+
+/* 商品详情精修：白色连续内容面、真实指标和轮播图浮层操作。 */
+.product-gallery {
+  position: relative;
+}
+
+.detail-side-actions {
+  position: absolute;
+  z-index: 5;
+  top: auto;
+  right: 24rpx;
+  bottom: 24rpx;
+  display: flex;
+  flex-direction: row;
+  gap: 4rpx;
+  padding: 8rpx;
+  border: 1rpx solid rgba(255, 255, 255, .72);
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, .9);
+  box-shadow: 0 10rpx 32rpx rgba(18, 38, 29, .14);
+}
+
+.detail-side-action {
+  display: flex;
+  width: 64rpx;
+  height: 64rpx;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+}
+
+.detail-side-action::after {
+  border: 0;
+}
+
+.detail-side-action.active {
+  background: var(--ym-price-soft);
+}
+
+.price-section {
+  padding: 30rpx 32rpx 16rpx;
+  background: var(--ym-surface);
+}
+
+.current-price {
+  margin-right: 0;
+  font-size: 44rpx;
+}
+
+.sales-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+  margin-top: 24rpx;
+  padding-top: 20rpx;
+  border-top: 1rpx solid var(--ym-line);
+}
+
+.sales-count {
+  min-width: 0;
+  margin-right: 0;
+  color: var(--ym-muted);
+  font-size: 22rpx;
+  white-space: nowrap;
+}
+
+.name-section {
+  display: flex;
+  padding: 8rpx 32rpx 30rpx;
+  flex-direction: column;
+  gap: 12rpx;
+  background: var(--ym-surface);
+}
+
+.product-subtitle {
+  color: var(--ym-muted);
+  font-size: 25rpx;
+  line-height: 1.55;
+}
+
+.spec-choice-row {
+  display: grid;
+  min-height: 108rpx;
+  grid-template-columns: 72rpx minmax(0, 1fr) 34rpx;
+  align-items: center;
+  gap: 14rpx;
+  box-sizing: border-box;
+  padding: 0 32rpx;
+  border-top: 16rpx solid var(--ym-paper);
+  border-bottom: 16rpx solid var(--ym-paper);
+  background: var(--ym-surface);
+}
+
+.spec-choice-label {
+  color: var(--ym-muted);
+  font-size: 24rpx;
+}
+
+.spec-choice-value {
+  overflow: hidden;
+  color: var(--ym-ink);
+  font-size: 26rpx;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.review-section,
+.detail-section {
+  margin: 0;
+  padding: 30rpx 32rpx;
+  border: 0;
+  border-radius: 0;
+  background: var(--ym-surface);
+}
+
+.review-header {
+  margin-bottom: 0;
+  padding-bottom: 20rpx;
+  border-bottom: 0;
+}
+
+.review-title,
+.detail-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.shelf-mark {
+  width: 8rpx;
+  height: 28rpx;
+  flex: 0 0 8rpx;
+  border-radius: 2rpx;
+  background: var(--ym-brand);
+}
+
+.title-text,
+.section-title {
+  margin: 0;
+  margin-right: 0;
+  color: var(--ym-ink);
+  font-size: 30rpx;
+  font-weight: 700;
+  line-height: 28rpx;
+}
+
+.review-more {
+  gap: 6rpx;
+  color: var(--ym-muted);
+  font-size: 24rpx;
+}
+
+.review-item {
+  padding: 24rpx 0;
+  border-top: 1rpx solid var(--ym-line);
+}
+
+.review-item + .review-item {
+  margin-top: 0;
+  padding-top: 24rpx;
+}
+
+.rp-user {
+  display: grid;
+  grid-template-columns: 76rpx minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 20rpx;
+  margin-bottom: 0;
+}
+
+.rp-avatar {
+  width: 76rpx;
+  height: 76rpx;
+  flex: 0 0 76rpx;
+  margin-right: 0;
+}
+
+.rp-name {
+  overflow: hidden;
+  color: var(--ym-ink);
+  font-size: 25rpx;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rp-time {
+  margin-left: 0;
+  color: var(--ym-muted);
+  font-size: 22rpx;
+  white-space: nowrap;
+}
+
+.rp-content,
+.rp-images,
+.rp-replies {
+  margin-left: 96rpx;
+}
+
+.rp-content {
+  margin-top: 16rpx;
+  line-height: 1.65;
+}
+
+.rp-images {
+  gap: 16rpx;
+  margin-top: 18rpx;
+}
+
+.rp-image-slot {
+  width: 128rpx;
+  height: 128rpx;
+  border-radius: 16rpx;
+}
+
+.rp-replies {
+  overflow: hidden;
+  margin-top: 18rpx;
+  padding: 20rpx 24rpx;
+  border-radius: 16rpx;
+  background: var(--ym-surface-subtle);
+}
+
+.rp-replies .rp-reply {
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  color: var(--ym-ink-secondary);
+  background: transparent;
+  font-size: 22rpx;
+  line-height: 1.6;
+}
+
+.rp-replies .rp-reply + .rp-reply {
+  margin-top: 10rpx;
+  border-top: 0;
+}
+
+.rp-replies .rp-reply-label {
+  color: var(--ym-brand);
+}
+
+.rp-more-replies {
+  display: flex;
+  min-height: 0;
+  align-items: center;
+  gap: 4rpx;
+  box-sizing: border-box;
+  margin-top: 14rpx;
+  padding: 0;
+  border-top: 0;
+  color: var(--ym-brand);
+  font-size: 22rpx;
+  font-weight: 700;
+}
+
+.detail-section-heading {
+  margin-bottom: 20rpx;
+}
+
+.detail-section {
+  margin-top: 16rpx;
+  padding-bottom: calc(156rpx + env(safe-area-inset-bottom));
+}
+
+.detail-section.with-group-choice {
+  padding-bottom: calc(306rpx + env(safe-area-inset-bottom));
+}
+
+.popup-content {
+  padding-bottom: calc(52rpx + env(safe-area-inset-bottom));
+}
+
+.detail-scroll {
+  margin-bottom: calc(124rpx + env(safe-area-inset-bottom));
+}
+
+.group-buy-choice {
+  bottom: calc(124rpx + env(safe-area-inset-bottom));
+}
+
+.bottom-bar {
+  display: grid;
+  min-height: 124rpx;
+  height: auto;
+  grid-template-columns: 96rpx 96rpx minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 14rpx;
+  box-sizing: border-box;
+  padding: 16rpx 20rpx calc(16rpx + env(safe-area-inset-bottom));
+  border-top: 1rpx solid var(--ym-line);
+  background: rgba(255, 255, 255, .98);
+}
+
+.bottom-bar.single-shop-bottom-bar {
+  grid-template-columns: 96rpx minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.bottom-bar.campaign-bottom-bar {
+  grid-template-columns: 96rpx 96rpx minmax(0, 1fr);
+}
+
+.bottom-bar.single-shop-bottom-bar.campaign-bottom-bar {
+  grid-template-columns: 96rpx minmax(0, 1fr);
+}
+
+.bottom-bar .bar-item {
+  display: flex;
+  min-width: 0;
+  height: 92rpx;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  flex: none;
+  border-radius: 18rpx;
+}
+
+.bottom-bar .bar-item:not(.cart-item):not(.buy-item) {
+  flex-direction: column;
+  gap: 4rpx;
+  color: var(--ym-muted);
+  background: transparent;
+}
+
+.bottom-bar .cart-item {
+  color: var(--ym-brand);
+  background: var(--ym-brand-soft);
+}
+
+.bottom-bar .buy-item {
+  color: #fff;
   background: var(--ym-brand);
 }
 </style>

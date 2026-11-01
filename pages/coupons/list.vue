@@ -1,131 +1,73 @@
 <template>
   <view class="container">
-    <!-- 优惠券分类标签 -->
+    <view class="coupon-entry-section">
+      <view class="coupon-center-entry" @click="openCouponCenter">
+        <view class="entry-icon">
+          <AppIcon name="ticket" tone="white" :size="34" />
+        </view>
+        <view class="entry-copy">
+          <text class="entry-title">{{ shopApp ? '领取店铺优惠券' : '更多店铺好券等你领' }}</text>
+          <text class="entry-desc">领取后可在确认订单时选择使用</text>
+        </view>
+        <AppIcon name="chevron" tone="muted" :size="30" />
+      </view>
+    </view>
+
     <view class="coupon-tabs">
-      <view 
-        v-for="tab in tabs" 
+      <view
+        v-for="tab in tabs"
         :key="tab.id"
         class="tab-item"
         :class="{ active: activeTab === tab.id }"
         @click="switchTab(tab.id)"
       >
-        <text class="tab-text">{{ tab.name }}</text>
+        <text>{{ tab.name }}</text>
       </view>
     </view>
 
-    <!-- 优惠券列表 -->
-    <scroll-view 
-      class="coupon-list" 
-      scroll-y 
-      @refresherrefresh="onRefresh" 
-      @scrolltolower="onLoadMore"
-      refresher-enabled="true"
+    <scroll-view
+      class="coupon-list"
+      scroll-y
+      refresher-enabled
       :refresher-triggered="refreshing"
-      refresher-threshold="80"
+      @refresherrefresh="onRefresh"
+      @scrolltolower="onLoadMore"
     >
-      <view v-if="loading && currentCoupons.length === 0" class="loading-more">
-        <text class="loading-text">加载中...</text>
-      </view>
-      <view v-else-if="loadError && currentCoupons.length === 0" class="empty-state">
-        <text class="empty-text">{{ loadError }}</text>
-        <text class="state-retry" @click="fetchCoupons">重新加载</text>
+      <view v-if="loading && currentCoupons.length === 0" class="state">
+        <view class="loading-dot"></view>
+        <text class="state-title">正在加载优惠券</text>
+        <text class="state-desc">请稍候，正在整理你的优惠券</text>
       </view>
 
-      <!-- 可用优惠券 -->
-      <view v-if="activeTab === 'available'">
-        <view 
-          v-for="coupon in availableCoupons" 
-          :key="coupon.id"
-          class="coupon-item"
-        >
-          <view class="coupon-left">
-            <text class="coupon-amount">¥{{ coupon.amount }}</text>
-            <text class="coupon-condition">满{{ coupon.minSpend }}元可用</text>
-          </view>
-          <view class="coupon-right">
-            <view class="coupon-header">
-              <text class="coupon-title">{{ coupon.title }}</text>
-              <text class="coupon-use-range">{{ coupon.useRangeText }}</text>
-            </view>
-            <view class="coupon-footer">
-              <text class="coupon-expiry">有效期至: {{ coupon.expiryDate }}</text>
-              <button class="coupon-btn" @click="useCoupon(coupon.id)">
-                立即使用
-              </button>
-            </view>
-          </view>
+      <view v-else-if="loadError && currentCoupons.length === 0" class="state">
+        <view class="state-icon">
+          <AppIcon name="ticket" tone="muted" :size="40" />
         </view>
-        <view v-if="availableCoupons.length === 0 && !loading && !loadError" class="empty-state">
-          <image class="empty-icon" src="/static/quick/coupon.png" mode="aspectFit" />
-          <text class="empty-text">暂无可用优惠券</text>
-        </view>
+        <text class="state-title">优惠券加载失败</text>
+        <text class="state-desc">{{ loadError }}</text>
+        <text class="state-retry" @click="retry">重新加载</text>
       </view>
 
-      <!-- 已使用优惠券 -->
-      <view v-else-if="activeTab === 'used'">
-        <view 
-          v-for="coupon in usedCoupons" 
-          :key="coupon.id"
-          class="coupon-item used"
-        >
-          <view class="coupon-left">
-            <text class="coupon-amount">¥{{ coupon.amount }}</text>
-            <text class="coupon-condition">满{{ coupon.minSpend }}元可用</text>
-          </view>
-          <view class="coupon-right">
-            <view class="coupon-header">
-              <text class="coupon-title">{{ coupon.title }}</text>
-              <text class="coupon-use-range">{{ coupon.useRangeText }}</text>
-            </view>
-            <view class="coupon-footer">
-              <text class="coupon-expiry">使用时间: {{ coupon.usedDate }}</text>
-              <text class="coupon-status">已使用</text>
-            </view>
-          </view>
+      <view v-else-if="currentCoupons.length === 0" class="state">
+        <view class="state-icon">
+          <AppIcon name="ticket" tone="muted" :size="40" />
         </view>
-        <view v-if="usedCoupons.length === 0 && !loading && !loadError" class="empty-state">
-          <image class="empty-icon" src="/static/quick/coupon.png" mode="aspectFit" />
-          <text class="empty-text">暂无已使用优惠券</text>
-        </view>
+        <text class="state-title">{{ emptyTitle }}</text>
+        <text class="state-desc">{{ emptyDescription }}</text>
+        <text v-if="activeTab === 'available'" class="state-retry" @click="openCouponCenter">去领券</text>
       </view>
 
-      <!-- 已过期优惠券 -->
-      <view v-else-if="activeTab === 'expired'">
-        <view 
-          v-for="coupon in expiredCoupons" 
+      <template v-else>
+        <CouponCard
+          v-for="coupon in currentCoupons"
           :key="coupon.id"
-          class="coupon-item expired"
-        >
-          <view class="coupon-left">
-            <text class="coupon-amount">¥{{ coupon.amount }}</text>
-            <text class="coupon-condition">满{{ coupon.minSpend }}元可用</text>
-          </view>
-          <view class="coupon-right">
-            <view class="coupon-header">
-              <text class="coupon-title">{{ coupon.title }}</text>
-              <text class="coupon-use-range">{{ coupon.useRangeText }}</text>
-            </view>
-            <view class="coupon-footer">
-              <text class="coupon-expiry">有效期至: {{ coupon.expiryDate }}</text>
-              <text class="coupon-status">已过期</text>
-            </view>
-          </view>
-        </view>
-        <view v-if="expiredCoupons.length === 0 && !loading && !loadError" class="empty-state">
-          <image class="empty-icon" src="/static/quick/coupon.png" mode="aspectFit" />
-          <text class="empty-text">暂无已过期优惠券</text>
-        </view>
-      </view>
-      
-      <!-- 加载更多 -->
-      <view v-if="loadingMore" class="loading-more">
-        <text class="loading-text">加载中...</text>
-      </view>
-      
-      <!-- 没有更多数据 -->
-      <view v-if="noMore" class="no-more">
-        <text class="no-more-text">没有更多了</text>
-      </view>
+          :coupon="coupon"
+          :state="couponState"
+          @action="useCoupon"
+        />
+        <view v-if="loadingMore" class="loading-more">继续加载中...</view>
+        <ListBoundary v-if="noMore && !loadingMore" text="没有更多优惠券了" />
+      </template>
     </scroll-view>
   </view>
 </template>
@@ -133,13 +75,18 @@
 <script setup>
 import { computed, reactive, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
+import AppIcon from '@/components/app-icon.vue'
+import CouponCard from '@/components/coupon-card.vue'
+import ListBoundary from '@/components/list-boundary.vue'
 import { BASE_API } from '@/utils/config.js'
 import { authRequest } from '@/utils/auth.js'
+import { isShopAppBuild } from '@/utils/mall-app-context.js'
 
+const shopApp = isShopAppBuild()
 const tabs = [
-  { id: 'available', name: '可用' },
-  { id: 'used', name: '已使用' },
-  { id: 'expired', name: '已过期' }
+  { id: 'available', name: '可使用', condition: 1 },
+  { id: 'used', name: '已使用', condition: 2 },
+  { id: 'expired', name: '已失效', condition: 3 }
 ]
 
 const activeTab = ref('available')
@@ -151,29 +98,35 @@ const loadError = ref('')
 const refreshing = ref(false)
 const loadingMore = ref(false)
 const noMore = ref(false)
-const pagination = reactive({
-  currentPage: 1,
-  pageSize: 10
-})
+const pagination = reactive({ currentPage: 1, pageSize: 10 })
 
-const currentCoupons = computed(() => {
-  if (activeTab.value === 'used') return usedCoupons.value
-  if (activeTab.value === 'expired') return expiredCoupons.value
-  return availableCoupons.value
-})
+const currentCoupons = computed(() => currentListRef().value)
+const couponState = computed(() => activeTab.value === 'used' ? 'used' : activeTab.value === 'expired' ? 'expired' : 'available')
+const emptyTitle = computed(() => activeTab.value === 'used' ? '暂无已使用优惠券' : activeTab.value === 'expired' ? '暂无已失效优惠券' : '暂无可用优惠券')
+const emptyDescription = computed(() => activeTab.value === 'available' ? '领取优惠券后会显示在这里' : '优惠券状态变化后会显示在这里')
+
+function currentListRef() {
+  if (activeTab.value === 'used') return usedCoupons
+  if (activeTab.value === 'expired') return expiredCoupons
+  return availableCoupons
+}
+
+function currentCondition() {
+  return tabs.find((tab) => tab.id === activeTab.value)?.condition || 1
+}
 
 function switchTab(tabId) {
+  if (activeTab.value === tabId) return
   activeTab.value = tabId
   pagination.currentPage = 1
   noMore.value = false
-  loading.value = true
+  loadError.value = ''
+  currentListRef().value = []
   fetchCoupons()
 }
 
 function onRefresh() {
-  if (refreshing.value) {
-    return
-  }
+  if (refreshing.value) return
   refreshing.value = true
   pagination.currentPage = 1
   noMore.value = false
@@ -181,438 +134,233 @@ function onRefresh() {
 }
 
 function onLoadMore() {
-  if (loadingMore.value || noMore.value) {
-    return
-  }
+  if (loading.value || loadingMore.value || noMore.value) return
   loadingMore.value = true
   pagination.currentPage += 1
   fetchCoupons()
 }
 
+function retry() {
+  pagination.currentPage = 1
+  noMore.value = false
+  fetchCoupons()
+}
+
 function fetchCoupons() {
-  if (pagination.currentPage === 1) {
+  const requestedPage = pagination.currentPage
+  if (requestedPage === 1) {
     loading.value = true
     loadError.value = ''
   }
-  let condition = 1
-  if (activeTab.value === 'used') {
-    condition = 2
-  } else if (activeTab.value === 'expired') {
-    condition = 3
-  }
-
   authRequest({
-    url: `${BASE_API}/app/coupon/receiveList?condition=${condition}&current=${pagination.currentPage}&size=${pagination.pageSize}`,
+    url: `${BASE_API}/app/coupon/receiveList?condition=${currentCondition()}&current=${requestedPage}&size=${pagination.pageSize}`,
     method: 'GET',
-    header: {
-      'Content-Type': 'application/json'
-    }
+    header: { 'Content-Type': 'application/json' }
   }, (res) => {
-    if (res.statusCode === 200 && res.data.code === 0) {
-      const coupons = (res.data.data.records || []).map((item) => {
-        let useRangeText = ''
-        if (item.useRange === 1) useRangeText = '指定店铺'
-        else if (item.useRange === 2) useRangeText = '指定商品'
-        else if (item.useRange === 3) useRangeText = '指定品类'
-
-        return {
-          id: item.id,
-          title: item.name,
-          amount: item.amount,
-          minSpend: item.minAmount,
-          expiryDate: item.endTime,
-          usedDate: item.usedTime,
-          type: item.type,
-          useRange: item.useRange,
-          useRangeText,
-          isUsed: item.isUsed
-        }
-      })
-
-      if (activeTab.value === 'available') {
-        availableCoupons.value = pagination.currentPage === 1 ? coupons : [...availableCoupons.value, ...coupons]
-      } else if (activeTab.value === 'used') {
-        usedCoupons.value = pagination.currentPage === 1 ? coupons : [...usedCoupons.value, ...coupons]
-      } else {
-        expiredCoupons.value = pagination.currentPage === 1 ? coupons : [...expiredCoupons.value, ...coupons]
-      }
-
-      noMore.value = coupons.length < pagination.pageSize
+    if (res.statusCode === 200 && res.data?.code === 0) {
+      const pageData = res.data?.data || {}
+      const records = (pageData.records || []).map(normalizeCoupon)
+      const target = currentListRef()
+      target.value = requestedPage === 1 ? records : target.value.concat(records)
+      noMore.value = Number(pageData.current || requestedPage) >= Number(pageData.pages || 1)
     } else {
-      console.error('获取优惠券列表失败:', res.data && res.data.message)
-      loadError.value = (res.data && res.data.message) || '优惠券加载失败'
+      loadError.value = res.data?.message || '优惠券加载失败'
+      if (requestedPage > 1) pagination.currentPage -= 1
     }
-
-    loading.value = false
-    refreshing.value = false
-    loadingMore.value = false
-  }, (error) => {
-    console.error('请求优惠券列表失败:', error)
+    finishLoading()
+  }, () => {
     loadError.value = '网络错误，请稍后重试'
-    loading.value = false
-    refreshing.value = false
-    loadingMore.value = false
+    if (requestedPage > 1) pagination.currentPage -= 1
+    finishLoading()
   }, '/pages/coupons/list')
 }
 
-function useCoupon(couponId) {
-  uni.showToast({
-    title: '跳转到使用页面',
-    icon: 'success',
-    duration: 1500
-  })
-  void couponId
+function normalizeCoupon(item) {
+  return {
+    id: item.id,
+    shopId: item.shopId,
+    shopName: item.shopName,
+    name: item.name,
+    type: item.type,
+    amount: item.amount,
+    discount: item.discount,
+    minAmount: item.minAmount,
+    useRange: item.useRange,
+    targetId: item.targetId,
+    isSupportGroupBuy: item.isSupportGroupBuy,
+    beginTime: item.beginTime,
+    endTime: item.endTime,
+    isUsed: item.isUsed,
+    usedTime: item.usedTime
+  }
 }
 
-onLoad(() => {
-  fetchCoupons()
-})
+function finishLoading() {
+  loading.value = false
+  refreshing.value = false
+  loadingMore.value = false
+}
+
+function openCouponCenter() {
+  uni.navigateTo({ url: '/pages/coupons/center' })
+}
+
+function useCoupon(coupon) {
+  if (Number(coupon.useRange) === 2 && coupon.targetId) {
+    uni.navigateTo({ url: `/pages/product/detail?id=${encodeURIComponent(coupon.targetId)}` })
+    return
+  }
+  if (Number(coupon.useRange) === 3 && coupon.targetId) {
+    uni.navigateTo({ url: `/pages/product/list?categoryId=${encodeURIComponent(coupon.targetId)}` })
+    return
+  }
+  if (coupon.shopId) {
+    uni.navigateTo({
+      url: `/pages/shop/detail?shopId=${encodeURIComponent(coupon.shopId)}&shopName=${encodeURIComponent(coupon.shopName || '')}`
+    })
+    return
+  }
+  uni.navigateTo({ url: '/pages/product/list' })
+}
+
+onLoad(() => fetchCoupons())
 </script>
 
 <style scoped>
-/* 页面容器 */
 .container {
-  min-height: 100vh;
-  background-color: #f8f8f8;
-}
-
-/* 页面标题 */
-.page-header {
-  height: 88rpx;
-  line-height: 88rpx;
-  text-align: center;
-  background-color: #fff;
-  border-bottom: 1rpx solid #eee;
-  position: relative;
-}
-
-.page-title {
-  font-size: 32rpx;
-  font-weight: bold;
-  color: #333;
-}
-
-/* 优惠券分类标签 */
-.coupon-tabs {
   display: flex;
-  background-color: #fff;
-  margin-top: 20rpx;
-  border-bottom: 1rpx solid #eee;
-}
-
-.tab-item {
-  flex: 1;
-  height: 80rpx;
-  line-height: 80rpx;
-  text-align: center;
-  position: relative;
-}
-
-.tab-text {
-  font-size: 28rpx;
-  color: #666;
-}
-
-.tab-item.active .tab-text {
-  color: #3cc51f;
-  font-weight: bold;
-}
-
-.tab-item.active::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 60rpx;
-  height: 4rpx;
-  background-color: #3cc51f;
-}
-
-/* 优惠券列表 */
-.coupon-list {
-  padding: 20rpx;
-  height: calc(100vh - 160rpx);
-}
-
-/* 优惠券项 */
-.coupon-item {
-  display: flex;
-  background-color: #fff;
-  border-radius: 12rpx;
+  height: 100vh;
+  min-height: 0;
   overflow: hidden;
-  margin-bottom: 20rpx;
-  box-shadow: 0 2rpx 12rpx rgba(0,0,0,0.08);
-  position: relative;
-}
-
-/* 已使用和已过期的优惠券样式 */
-.coupon-item.used,
-.coupon-item.expired {
-  opacity: 0.7;
-}
-
-/* 优惠券左侧金额部分 */
-.coupon-left {
-  width: 200rpx;
-  background: linear-gradient(135deg, #ff6b6b 0%, #ee5a6f 100%);
-  color: #fff;
-  padding: 30rpx 20rpx;
-  display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-}
-
-.coupon-item.used .coupon-left,
-.coupon-item.expired .coupon-left {
-  background: linear-gradient(135deg, #999 0%, #777 100%);
-}
-
-/* 优惠券金额 */
-.coupon-amount {
-  font-size: 48rpx;
-  font-weight: bold;
-  line-height: 1;
-}
-
-/* 优惠券使用条件 */
-.coupon-condition {
-  font-size: 20rpx;
-  margin-top: 10rpx;
-}
-
-/* 优惠券右侧信息部分 */
-.coupon-right {
-  flex: 1;
-  padding: 20rpx;
-  position: relative;
-}
-
-/* 优惠券头部 */
-.coupon-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20rpx;
-}
-
-/* 优惠券标题 */
-.coupon-title {
-  font-size: 28rpx;
-  font-weight: bold;
-  color: #333;
-  flex: 1;
-  margin-right: 12rpx;
-}
-
-/* 使用范围标签 */
-.coupon-use-range {
-  font-size: 20rpx;
-  color: #3cc51f;
-  background-color: #f0f9e8;
-  padding: 4rpx 12rpx;
-  border-radius: 12rpx;
-  white-space: nowrap;
-}
-
-/* 优惠券底部信息 */
-.coupon-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: 10rpx;
-}
-
-/* 优惠券有效期 */
-.coupon-expiry {
-  font-size: 20rpx;
-  color: #999;
-}
-
-/* 优惠券状态 */
-.coupon-status {
-  font-size: 20rpx;
-  color: #999;
-  padding: 4rpx 12rpx;
-  border-radius: 10rpx;
-  background-color: #f5f5f5;
-}
-
-/* 领取按钮 */
-.coupon-btn {
-  width: 120rpx;
-  height: 50rpx;
-  line-height: 50rpx;
-  font-size: 22rpx;
-  color: #fff;
-  background-color: #3cc51f;
-  border: none;
-  border-radius: 25rpx;
-  padding: 0;
-}
-
-/* 加载状态 */
-.loading-container {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 60px 0;
-  background-color: #fff;
-  border-radius: 12rpx;
-  margin-top: 20rpx;
-}
-
-.loading-text {
-  font-size: 28rpx;
-  color: #999;
-}
-
-/* 空状态 */
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 100rpx 0;
-  background-color: #fff;
-  border-radius: 12rpx;
-  margin-top: 20rpx;
-}
-
-.empty-icon {
-  width: 120rpx;
-  height: 120rpx;
-  margin-bottom: 20rpx;
-  opacity: 0.5;
-}
-
-.empty-text {
-  font-size: 28rpx;
-  color: #999;
-}
-
-/* 加载更多 */
-.loading-more {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 30rpx 0;
-}
-
-/* 没有更多数据 */
-.no-more {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 30rpx 0;
-}
-
-.no-more-text {
-  font-size: 28rpx;
-  color: #999;
-}
-
-/* 优惠券左侧的波浪线效果 */
-.coupon-left::after {
-  content: '';
-  position: absolute;
-  right: -20rpx;
-  top: 0;
-  bottom: 0;
-  width: 20rpx;
-  background-image: radial-gradient(circle at 0 0, transparent 20rpx, #ff6b6b 20rpx),
-                    radial-gradient(circle at 0 40rpx, #ff6b6b 20rpx, transparent 20rpx);
-  background-size: 40rpx 40rpx;
-  background-repeat: repeat-y;
-}
-
-.coupon-item.used .coupon-left::after,
-.coupon-item.expired .coupon-left::after {
-  background-image: radial-gradient(circle at 0 0, transparent 20rpx, #999 20rpx),
-                    radial-gradient(circle at 0 40rpx, #999 20rpx, transparent 20rpx);
-}
-</style>
-
-<style scoped>
-.container {
-  min-height: 100vh;
   background: var(--ym-paper);
 }
 
 .coupon-tabs {
+  display: flex;
+  height: 80rpx;
+  flex: 0 0 80rpx;
   border-bottom: 1rpx solid var(--ym-line);
-  box-shadow: none;
+  background: var(--ym-surface);
 }
 
-.tab-item.active,
-.coupon-use-range {
+.tab-item {
+  display: flex;
+  position: relative;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  color: var(--ym-muted);
+  font-size: 24rpx;
+}
+
+.tab-item.active {
   color: var(--ym-brand);
+  font-weight: 600;
 }
 
 .tab-item.active::after {
+  position: absolute;
+  right: 24rpx;
+  bottom: 0;
+  left: 24rpx;
+  height: 4rpx;
+  border-radius: 2rpx;
   background: var(--ym-brand);
+  content: '';
 }
 
-.coupon-list {
+.coupon-entry-section {
+  flex: 0 0 auto;
   box-sizing: border-box;
-  padding: 20rpx 24rpx 40rpx;
-}
-
-.coupon-item {
-  border: 1rpx solid var(--ym-line);
-  border-left: 8rpx solid var(--ym-price);
-  border-radius: var(--ym-radius-card);
-  box-shadow: none;
-}
-
-.coupon-left,
-.coupon-item.used .coupon-left,
-.coupon-item.expired .coupon-left {
-  width: 176rpx;
-  color: var(--ym-price);
+  padding: 20rpx 24rpx;
   background: var(--ym-surface);
 }
 
-.coupon-left::after,
-.coupon-item.used .coupon-left::after,
-.coupon-item.expired .coupon-left::after {
-  display: none;
-}
-
-.coupon-item.used,
-.coupon-item.expired {
-  border-left-color: var(--ym-line-strong);
-}
-
-.coupon-item.used .coupon-left,
-.coupon-item.expired .coupon-left {
-  color: var(--ym-muted);
-}
-
-.coupon-title {
-  color: var(--ym-ink);
-}
-
-.coupon-use-range {
-  border-radius: 8rpx;
+.coupon-center-entry {
+  display: grid;
+  width: 100%;
+  height: 96rpx;
+  grid-template-columns: 64rpx minmax(0, 1fr) 36rpx;
+  align-items: center;
+  gap: 18rpx;
+  box-sizing: border-box;
+  padding: 0 22rpx;
+  border-radius: 20rpx;
   background: var(--ym-brand-soft);
 }
 
-.coupon-btn {
-  color: var(--ym-price);
-  border: 1rpx solid var(--ym-price);
-  border-radius: var(--ym-radius-control);
+.entry-icon {
+  display: grid;
+  width: 64rpx;
+  height: 64rpx;
+  place-items: center;
+  border-radius: 18rpx;
+  background: var(--ym-brand);
+}
+
+.entry-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.entry-title {
+  overflow: hidden;
+  color: var(--ym-ink);
+  font-size: 23rpx;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.entry-desc { color: var(--ym-muted); font-size: 17rpx; }
+
+.coupon-list {
+  height: 0;
+  min-height: 0;
+  flex: 1;
+  box-sizing: border-box;
+  padding: 20rpx 24rpx 32rpx;
+}
+
+.state {
+  display: flex;
+  min-height: 60vh;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  padding: 72rpx 40rpx;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.state-icon {
+  display: grid;
+  width: 88rpx;
+  height: 88rpx;
+  place-items: center;
+  margin-bottom: 24rpx;
+  border-radius: 24rpx;
   background: var(--ym-surface);
 }
 
-.empty-state,
-.loading-container {
-  border: 1rpx solid var(--ym-line);
-  border-radius: var(--ym-radius-card);
-  box-shadow: none;
+.state-title { color: var(--ym-ink); font-size: 28rpx; font-weight: 600; }
+.state-desc { margin-top: 12rpx; color: var(--ym-muted); font-size: 23rpx; line-height: 1.6; }
+.state-retry { margin-top: 28rpx; padding: 18rpx 36rpx; border-radius: var(--ym-radius-control); color: #fff; background: var(--ym-brand); font-size: 24rpx; }
+
+.loading-dot {
+  width: 28rpx;
+  height: 28rpx;
+  margin-bottom: 24rpx;
+  border: 4rpx solid var(--ym-line);
+  border-top-color: var(--ym-brand);
+  border-radius: 50%;
+  animation: loading-spin 0.8s linear infinite;
 }
 
-.state-retry { display: block; margin-top: 18rpx; color: var(--ym-brand); }
+.loading-more { padding: 24rpx; color: var(--ym-muted); font-size: 22rpx; text-align: center; }
+
+@keyframes loading-spin { to { transform: rotate(360deg); } }
 </style>

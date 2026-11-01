@@ -2,32 +2,32 @@
   <view class="settings-page">
     <view class="settings-group">
       <view class="setting-row" @click="openProfileEdit">
-        <view>
+        <view class="setting-main">
+          <AppIcon name="user" tone="ink" :size="36" />
           <text class="setting-title">个人资料</text>
-          <text class="setting-desc">头像、昵称、性别和生日</text>
         </view>
-        <view class="arrow"></view>
+        <AppIcon name="chevron" tone="muted" :size="32" />
       </view>
       <view class="setting-row" @click="openNotifications">
-        <view>
+        <view class="setting-main">
+          <AppIcon name="message" tone="ink" :size="36" />
           <text class="setting-title">消息通知</text>
-          <text class="setting-desc">订单、活动和客服提醒偏好</text>
         </view>
-        <view class="arrow"></view>
+        <AppIcon name="chevron" tone="muted" :size="32" />
       </view>
       <view class="setting-row" @click="openPrivacy">
-        <view>
+        <view class="setting-main">
+          <AppIcon name="settings" tone="ink" :size="36" />
           <text class="setting-title">隐私设置</text>
-          <text class="setting-desc">推荐与浏览足迹记录偏好</text>
         </view>
-        <view class="arrow"></view>
+        <AppIcon name="chevron" tone="muted" :size="32" />
       </view>
       <view class="setting-row" @click="openAbout">
-        <view>
-          <text class="setting-title">关于我们</text>
-          <text class="setting-desc">了解 Yeah Mall 与当前版本</text>
+        <view class="setting-main">
+          <AppIcon name="spark" tone="ink" :size="36" />
+          <text class="setting-title">{{ shopApp ? '品牌信息' : '关于我们' }}</text>
         </view>
-        <view class="arrow"></view>
+        <AppIcon name="chevron" tone="muted" :size="32" />
       </view>
     </view>
 
@@ -39,7 +39,11 @@
 
 <script setup>
 import { onLoad } from '@dcloudio/uni-app'
+import AppIcon from '@/components/app-icon.vue'
 import { clearAuthInfo, handleAuthFailure, isAuthenticated } from '../../utils/auth.js'
+import { isShopAppBuild } from '@/utils/mall-app-context.js'
+
+const shopApp = isShopAppBuild()
 
 function openProfileEdit() {
   uni.navigateTo({ url: '/pages/profile/edit' })
@@ -81,15 +85,12 @@ onLoad(() => {
 <style scoped>
 .settings-page {
   min-height: 100vh;
-  padding: 24rpx;
+  padding: 20rpx 0 40rpx;
   background: var(--ym-paper);
   box-sizing: border-box;
 }
 
 .settings-group {
-  overflow: hidden;
-  border: 1rpx solid var(--ym-line);
-  border-radius: var(--ym-radius-card);
   background: var(--ym-surface);
 }
 
@@ -98,55 +99,38 @@ onLoad(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 116rpx;
-  padding: 20rpx 28rpx;
+  min-height: 92rpx;
+  padding: 0 32rpx;
 }
 
-.setting-row:not(:last-child)::after {
-  position: absolute;
-  right: 28rpx;
-  bottom: 0;
-  left: 28rpx;
-  height: 1rpx;
-  background: var(--ym-line);
-  content: '';
+.setting-main {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 18rpx;
 }
+
+.setting-row:not(:last-child) { border-bottom: 1rpx solid var(--ym-line); }
 
 .setting-title {
   display: block;
   color: var(--ym-ink);
-  font-size: 30rpx;
-  font-weight: 600;
-}
-
-.setting-desc {
-  display: block;
-  margin-top: 8rpx;
-  color: var(--ym-muted);
-  font-size: 24rpx;
-}
-
-.arrow {
-  width: 14rpx;
-  height: 14rpx;
-  color: var(--ym-muted);
-  border-top: 2rpx solid currentColor;
-  border-right: 2rpx solid currentColor;
-  transform: rotate(45deg);
+  font-size: 26rpx;
+  font-weight: 500;
 }
 
 .logout-area {
-  margin-top: 48rpx;
+  margin: 32rpx;
 }
 
 .logout-button {
   width: 100%;
   height: 88rpx;
   color: var(--ym-price);
-  font-size: 30rpx;
+  font-size: 26rpx;
   line-height: 88rpx;
-  border: 1rpx solid var(--ym-line);
-  border-radius: var(--ym-radius-control);
+  border: 0;
+  border-radius: 0;
   background: var(--ym-surface);
 }
 

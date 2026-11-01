@@ -470,14 +470,16 @@ onLoad(() => {
 }
 
 .activity-list {
-  padding: 24rpx;
+  padding: 0;
+  background: #fff;
 }
 
 .activity-item {
-  margin-bottom: 18rpx;
-  padding: 18rpx;
-  border: 1rpx solid var(--ym-line);
-  border-radius: var(--ym-radius-card);
+  margin-bottom: 0;
+  padding: 26rpx 32rpx;
+  border: 0;
+  border-bottom: 1rpx solid var(--ym-line);
+  border-radius: 0;
   background: var(--ym-surface);
   box-shadow: none;
 }

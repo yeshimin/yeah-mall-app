@@ -19,13 +19,14 @@
       <view class="order-foot"><text>{{ order.createTime }}</text><text>{{ fulfillmentText(order.fulfillmentType) }}</text></view>
     </view>
     <view v-if="loading || !loaded" class="state">加载中...</view>
-    <view v-else-if="orders.length && !hasMore" class="state">已经到底了</view>
+    <ListBoundary v-else-if="orders.length && !hasMore" text="没有更多兑换记录了" />
   </view>
 </template>
 
 <script setup>
 import { ref } from 'vue'
 import { onLoad, onReachBottom, onShow } from '@dcloudio/uni-app'
+import ListBoundary from '@/components/list-boundary.vue'
 import { getStoragePreviewUrl } from '@/utils/config.js'
 import { fetchPointsOrders } from '@/utils/api.js'
 import {
@@ -79,7 +80,7 @@ onReachBottom(() => loadOrders())
 <style scoped>
 .page {
   min-height: 100vh;
-  padding: 0 24rpx 40rpx;
+  padding: 0 0 40rpx;
   background: var(--ym-paper);
 }
 
@@ -87,9 +88,9 @@ onReachBottom(() => loadOrders())
   position: sticky;
   top: 0;
   z-index: 2;
-  padding: 20rpx 0;
+  padding: 20rpx 24rpx;
   white-space: nowrap;
-  background: rgba(244, 246, 243, 0.96);
+  background: rgba(255, 255, 255, 0.98);
 }
 
 .tab-row {
@@ -102,23 +103,24 @@ onReachBottom(() => loadOrders())
   box-sizing: border-box;
   padding: 12rpx 24rpx;
   color: var(--ym-muted);
-  border: 1rpx solid var(--ym-line);
+  border: 0;
   border-radius: var(--ym-radius-control);
   background: var(--ym-surface);
   font-size: 24rpx;
 }
 
 .tab.active {
-  color: #fff;
-  border-color: var(--ym-brand);
-  background: var(--ym-brand);
+  color: var(--ym-brand);
+  background: var(--ym-brand-soft);
+  font-weight: 700;
 }
 
 .order-card {
-  margin-bottom: 18rpx;
-  padding: 24rpx;
-  border: 1rpx solid var(--ym-line);
-  border-radius: var(--ym-radius-card);
+  margin-bottom: 0;
+  padding: 28rpx 32rpx;
+  border: 0;
+  border-bottom: 1rpx solid var(--ym-line);
+  border-radius: 0;
   background: var(--ym-surface);
 }
 

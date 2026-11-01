@@ -101,21 +101,23 @@ onReachBottom(() => loadActivities())
 .page {
   min-height: 100vh;
   box-sizing: border-box;
-  padding: 24rpx;
+  padding: 0;
   background: var(--ym-paper);
 }
 
 .activity-list {
   display: flex;
   flex-direction: column;
-  gap: 18rpx;
+  gap: 0;
+  background: #fff;
 }
 
 .activity-card {
   display: flex;
-  padding: 18rpx;
-  border: 1rpx solid var(--ym-line);
-  border-radius: var(--ym-radius-card);
+  padding: 26rpx 32rpx;
+  border: 0;
+  border-bottom: 1rpx solid var(--ym-line);
+  border-radius: 0;
   background: var(--ym-surface);
 }
 

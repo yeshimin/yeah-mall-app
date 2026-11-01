@@ -1,6 +1,35 @@
 <script setup>
 import { onLaunch, onShow } from '@dcloudio/uni-app'
 import wsManager from '@/utils/websocket.js'
+import {
+  ensureMallAppContext,
+  isMallAppContextInvalidError,
+  isShopAppBuild
+} from '@/utils/mall-app-context.js'
+import { bindCurrentWxIdentity } from '@/utils/wx-identity.js'
+import { getNotificationPreferences } from '@/utils/preferences.js'
+
+function currentPageRoute() {
+  const pages = getCurrentPages()
+  return pages.length ? pages[pages.length - 1].route : ''
+}
+
+function handleServiceNotification(message) {
+  if (message?.subCmd !== 'msg.mch2mem') return
+  if (!getNotificationPreferences().service) return
+  if (currentPageRoute() === 'pages/customer-service/index') return
+
+  const payload = message.payload || {}
+  const type = Number(payload.type ?? payload.msgType ?? 1)
+  const title = type === 2
+    ? '收到一张客服图片'
+    : type === 3
+      ? '收到一条客服视频'
+      : type === 4
+        ? '收到一个客服文件'
+        : '收到新的客服消息'
+  uni.showToast({ title, icon: 'none', duration: 2500 })
+}
 
 function ensureRealtimeConnection() {
   if (uni.getStorageSync('token') && !wsManager.getConnectionStatus()) {
@@ -8,9 +37,24 @@ function ensureRealtimeConnection() {
   }
 }
 
+function ensureWxIdentity() {
+  if (!uni.getStorageSync('token')) return
+  bindCurrentWxIdentity().catch((error) => {
+    console.warn('微信身份绑定失败，将在后续启动时重试', error)
+  })
+}
+
 onLaunch(() => {
+  wsManager.on('biz-handle', 'cs-chat.mch', handleServiceNotification)
+  ensureMallAppContext().catch((error) => {
+    console.error('商城App上下文加载失败', error)
+    if (isShopAppBuild() && isMallAppContextInvalidError(error)) {
+      uni.reLaunch({ url: '/pages/index/index' })
+    }
+  })
   // 刷新或冷启动恢复登录态后，立即恢复客服长连接。
   ensureRealtimeConnection()
+  ensureWxIdentity()
 })
 
 onShow(() => {
@@ -22,6 +66,19 @@ onShow(() => {
 
 <style>
 	/*每个页面公共css */
+	/*
+	 * H5 橡皮筋回弹会露出页面组件之外的宿主节点。统一设置商城纸张色，
+	 * 避免灰底页面在顶部或底部继续拖动时出现白色闪层。
+	 */
+	html,
+	body,
+	#app,
+	uni-app,
+	uni-page,
+	uni-page-wrapper {
+		background-color: #f4f6f3;
+	}
+
 	/* 禁用所有滚动条 */
 	::-webkit-scrollbar {
 		display: none;
@@ -52,6 +109,8 @@ onShow(() => {
 		--ym-surface-subtle: #f8faf8;
 		--ym-radius-card: 24rpx;
 		--ym-radius-control: 16rpx;
+		--ym-control-height: 88rpx;
+		--ym-section-gap: 20rpx;
 		--ym-shadow-card: 0 8rpx 24rpx rgba(18, 38, 29, 0.06);
 		color: var(--ym-ink);
 		background-color: var(--ym-paper);

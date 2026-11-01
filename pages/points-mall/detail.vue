@@ -133,10 +133,10 @@ onLoad(({ id }) => {
 
 .content-card {
   position: relative;
-  margin: 20rpx 24rpx 0;
-  padding: 30rpx 28rpx 44rpx;
-  border: 1rpx solid var(--ym-line);
-  border-radius: var(--ym-radius-card);
+  margin: var(--ym-section-gap) 0 0;
+  padding: 30rpx 32rpx 44rpx;
+  border: 0;
+  border-radius: 0;
   background: var(--ym-surface);
 }
 
@@ -324,7 +324,7 @@ onLoad(({ id }) => {
   height: 88rpx;
   margin: 0;
   color: #fff;
-  border-radius: var(--ym-radius-control);
+  border-radius: 20rpx;
   background: var(--ym-brand);
   font-size: 28rpx;
   line-height: 88rpx;

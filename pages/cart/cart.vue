@@ -17,31 +17,22 @@
       <!-- 按店铺分组展示商品 -->
       <view class="shop-group" v-for="(shop, shopIndex) in groupedCartItems" :key="shop.shopId">
         <!-- 店铺头部 -->
-        <view class="shop-header">
+        <view v-if="!shopApp" class="shop-header">
           <view class="shop-selector" @click="toggleShopSelection(shopIndex)">
             <view class="selector" :class="{ selected: shop.selected }">
-              <text class="checkmark" v-if="shop.selected">✓</text>
+              <AppIcon v-if="shop.selected" name="check" tone="white" :size="26" />
             </view>
           </view>
-          <view class="shop-store-icon" aria-hidden="true">
-            <view class="shop-store-awning">
-              <view></view>
-              <view></view>
-              <view></view>
-            </view>
-            <view class="shop-store-body">
-              <view class="shop-store-door"></view>
-            </view>
-          </view>
+          <AppIcon name="storefront" tone="brand" :size="36" />
           <text class="shop-name">{{ shop.shopName }}</text>
           <text class="shop-item-count">共 {{ shop.items.length }} 件商品</text>
         </view>
 
         <!-- 店铺内商品列表 -->
-        <view class="cart-item" v-for="(item, itemIndex) in shop.items" :key="item.id">
+        <view class="cart-item" :class="{ unavailable: !item.available }" v-for="(item, itemIndex) in shop.items" :key="item.id">
           <view class="item-selector" @click="toggleItemSelection(shopIndex, itemIndex)">
-            <view class="selector" :class="{ selected: item.selected }">
-              <text class="checkmark" v-if="item.selected">✓</text>
+            <view class="selector" :class="{ selected: item.selected, disabled: !item.available }">
+              <AppIcon v-if="item.selected" name="check" tone="white" :size="26" />
             </view>
           </view>
           <view class="item-image">
@@ -50,13 +41,14 @@
           </view>
           <view class="item-info">
             <text class="item-name">{{ item.name }}</text>
+            <text v-if="!item.available" class="item-unavailable">商品已下架</text>
             <text class="item-spec">{{ item.spec.map(spec => `${spec.specName}:${spec.optName}`).join(';') }}</text>
             <view class="item-price-controls">
               <text class="item-price">¥{{ item.price }}</text>
-              <view class="quantity-controls" v-if="!isEditing">
-                <text class="control-btn" @click="decreaseQuantity(shopIndex, itemIndex)">-</text>
+              <view class="quantity-controls" v-if="!isEditing && item.available">
+                <view class="control-btn" @click="decreaseQuantity(shopIndex, itemIndex)"><AppIcon name="minus" tone="ink" :size="24" /></view>
                 <text class="quantity">{{ item.quantity }}</text>
-                <text class="control-btn" @click="increaseQuantity(shopIndex, itemIndex)">+</text>
+                <view class="control-btn" @click="increaseQuantity(shopIndex, itemIndex)"><AppIcon name="plus" tone="ink" :size="24" /></view>
               </view>
               <text class="item-delete" v-else @click="deleteItem(shopIndex, itemIndex)">删除</text>
             </view>
@@ -81,7 +73,7 @@
       <view class="footer-left">
         <view class="select-all" @click="toggleSelectAll">
           <view class="selector" :class="{ selected: isAllSelected }">
-            <text class="checkmark" v-if="isAllSelected">✓</text>
+            <AppIcon v-if="isAllSelected" name="check" tone="white" :size="26" />
           </view>
           <text class="select-all-text">全选</text>
         </view>
@@ -103,10 +95,13 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
+import AppIcon from '@/components/app-icon.vue'
 import { deleteCartItems, fetchCartItems, updateCartItemQuantity } from '../../utils/api.js'
 import { getStoragePreviewUrl } from '@/utils/config.js'
 import { handleAuthFailure, isAuthenticated } from '../../utils/auth.js'
+import { isShopAppBuild } from '@/utils/mall-app-context.js'
 
+const shopApp = isShopAppBuild()
 const isEditing = ref(false)
 const groupedCartItems = ref([])
 const loading = ref(true)
@@ -128,7 +123,7 @@ const selectedCount = computed(() => {
 })
 
 const isAllSelected = computed(() => {
-  const allItems = groupedCartItems.value.flatMap((shop) => shop.items)
+  const allItems = groupedCartItems.value.flatMap((shop) => shop.items).filter((item) => item.available)
   return allItems.length > 0 && allItems.every((item) => item.selected)
 })
 
@@ -151,17 +146,19 @@ function handleCartImageError(item) {
 
 function toggleItemSelection(shopIndex, itemIndex) {
   const item = groupedCartItems.value[shopIndex].items[itemIndex]
+  if (!item.available) return
   item.selected = !item.selected
 
   const shop = groupedCartItems.value[shopIndex]
-  shop.selected = shop.items.every((shopItem) => shopItem.selected)
+  const availableItems = shop.items.filter((shopItem) => shopItem.available)
+  shop.selected = availableItems.length > 0 && availableItems.every((shopItem) => shopItem.selected)
 }
 
 function toggleShopSelection(shopIndex) {
   const shop = groupedCartItems.value[shopIndex]
   shop.selected = !shop.selected
   shop.items.forEach((item) => {
-    item.selected = shop.selected
+    item.selected = item.available ? shop.selected : false
   })
 }
 
@@ -170,7 +167,7 @@ function toggleSelectAll() {
   groupedCartItems.value.forEach((shop) => {
     shop.selected = nextValue
     shop.items.forEach((item) => {
-      item.selected = nextValue
+      item.selected = item.available ? nextValue : false
     })
   })
 }
@@ -322,6 +319,7 @@ function fetchCartData() {
           spec: item.specs || [],
           price: item.price,
           quantity: item.quantity,
+          available: item.available !== false,
           image: getStoragePreviewUrl(item.spuMainImage),
           imageFailed: false,
           selected: false
@@ -457,6 +455,26 @@ onShow(() => {
 .cart-item {
   display: flex;
   padding: 20rpx;
+}
+
+.cart-item.unavailable .item-image,
+.cart-item.unavailable .item-name,
+.cart-item.unavailable .item-spec {
+  opacity: 0.55;
+}
+
+.item-unavailable {
+  margin-bottom: 8rpx;
+  padding: 4rpx 10rpx;
+  color: #8a918d;
+  border-radius: 6rpx;
+  background: #eef0ef;
+  font-size: 20rpx;
+}
+
+.selector.disabled {
+  border-color: #e3e6e4;
+  background: #f0f2f1;
 }
 
 .item-selector {

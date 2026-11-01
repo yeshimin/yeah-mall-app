@@ -15,11 +15,12 @@ function createRequestHeader(includeContentType = true) {
 }
 
 // Function to fetch product category tree
-export const fetchProductCategoryTree = () => {
+export const fetchProductCategoryTree = (shopId = '') => {
   return new Promise((resolve, reject) => {
     uni.request({
-      url: `${BASE_API}/app/productCategory/tree`,
+      url: `${BASE_API}/app/productCategory/${shopId ? 'shopTree' : 'tree'}`,
       method: 'GET',
+      data: shopId ? { shopId } : {},
       header: createRequestHeader(),
       success: (res) => {
         if (res.statusCode === 200 && res.data.code === 0) {
@@ -74,12 +75,12 @@ export const fetchShops = (params = {}) => {
 }
 
 // 分页查询店铺商品
-export const fetchShopProducts = (shopId, current = 1, size = 10) => {
+export const fetchShopProducts = (shopId, current = 1, size = 10, filters = {}) => {
   return new Promise((resolve, reject) => {
     uni.request({
       url: `${BASE_API}/app/shop/product/query`,
       method: 'GET',
-      data: { shopId, current, size },
+      data: compactQueryParams({ shopId, current, size, ...filters }),
       success: (res) => {
         if (res.statusCode === 200 && res.data && res.data.code === 0) {
           resolve(res.data.data);
@@ -91,6 +92,68 @@ export const fetchShopProducts = (shopId, current = 1, size = 10) => {
     });
   });
 };
+
+// 查询店铺Banner
+export const fetchShopBanners = (shopId) => {
+  return new Promise((resolve, reject) => {
+    uni.request({
+      url: `${BASE_API}/app/shop/banner/query`,
+      method: 'GET',
+      data: { shopId },
+      success: (res) => {
+        if (res.statusCode === 200 && res.data && res.data.code === 0) {
+          resolve(res.data.data || [])
+        } else {
+          reject(new Error((res.data && res.data.message) || '获取店铺Banner失败'))
+        }
+      },
+      fail: reject
+    })
+  })
+}
+
+// 查询店铺可领取优惠券
+export const fetchShopCoupons = (shopId, size = 3) => {
+  return new Promise((resolve, reject) => {
+    uni.request({
+      url: `${BASE_API}/app/coupon/centerList`,
+      method: 'GET',
+      data: { shopId, current: 1, size },
+      header: createRequestHeader(),
+      success: (res) => {
+        if (res.statusCode === 200 && res.data && res.data.code === 0) {
+          resolve(res.data.data?.records || [])
+        } else {
+          reject(new Error((res.data && res.data.message) || '获取店铺优惠券失败'))
+        }
+      },
+      fail: reject
+    })
+  })
+}
+
+// 领取店铺优惠券
+export const receiveShopCoupon = (couponId) => {
+  return new Promise((resolve, reject) => {
+    uni.request({
+      url: `${BASE_API}/app/coupon/receive`,
+      method: 'POST',
+      data: { id: couponId },
+      header: createRequestHeader(),
+      success: (res) => {
+        if (res.statusCode === 401 || (res.data && res.data.code === 401)) {
+          handleAuthFailure()
+          reject(new Error('AUTH_401'))
+        } else if (res.statusCode === 200 && res.data && res.data.code === 0) {
+          resolve(res.data)
+        } else {
+          reject(new Error((res.data && res.data.message) || '领取失败'))
+        }
+      },
+      fail: reject
+    })
+  })
+}
 
 // 生成支付信息接口
 export const genPayInfo = (orderId) => {
@@ -758,7 +821,7 @@ export const cancelOrder = (orderId) => {
 };
 
 // 申请退款
-export const applyRefund = (orderId, reason) => {
+export const applyRefund = (payload) => {
   return new Promise((resolve, reject) => {
     uni.request({
       url: `${BASE_API}/app/order/applyRefund`,
@@ -767,10 +830,7 @@ export const applyRefund = (orderId, reason) => {
         'Authorization': `Bearer ${getToken()}`,
         'Content-Type': 'application/json'
       },
-      data: {
-        orderId: orderId,
-        reason: reason
-      },
+      data: payload,
       success: (res) => {
         // 全局认证失败处理
         if (res.statusCode === 401 || (res.data && res.data.code === 401)) {
@@ -987,6 +1047,24 @@ export const fetchAboutContent = () => {
           resolve(res.data.data || '')
         } else {
           reject(new Error(res.data.message || '获取关于我们内容失败'))
+        }
+      },
+      fail: reject
+    })
+  })
+}
+
+// 查询服务协议与隐私政策
+export const fetchLegalContent = () => {
+  return new Promise((resolve, reject) => {
+    uni.request({
+      url: `${BASE_API}/app/content/legal`,
+      method: 'GET',
+      success: (res) => {
+        if (res.statusCode === 200 && res.data.code === 0) {
+          resolve(res.data.data || {})
+        } else {
+          reject(new Error(res.data.message || '获取服务协议与隐私政策失败'))
         }
       },
       fail: reject

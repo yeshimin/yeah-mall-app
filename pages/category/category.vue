@@ -1,10 +1,26 @@
 <template>
 	<view class="category-container">
-		<view v-if="categoryLoading || primaryCategories.length === 0" class="category-state">
-			<text class="category-state-title">{{ categoryLoading ? '分类加载中' : categoryError ? '分类加载失败' : '暂无商品分类' }}</text>
-			<text class="category-state-hint">{{ categoryLoading ? '正在整理商城分类，请稍候' : categoryError || '分类配置完成后会显示在这里' }}</text>
-			<view v-if="categoryError" class="category-state-action" @click="loadCategoryTree">重新加载</view>
+		<view v-if="categoryLoading" class="category-state">
+			<text class="category-state-title">分类加载中</text>
+			<text class="category-state-hint">正在整理商城分类，请稍候</text>
 		</view>
+		<EmptyState
+			v-else-if="categoryError"
+			icon="close"
+			tone="danger"
+			title="分类加载失败"
+			:description="categoryError"
+			action-text="重新加载"
+			fill
+			@action="loadCategoryTree"
+		/>
+		<EmptyState
+			v-else-if="primaryCategories.length === 0"
+			icon="grid"
+			title="暂无商品分类"
+			description="分类配置完成后会显示在这里"
+			fill
+		/>
 		<template v-else>
 		<!-- 一级分类 -->
 		<scroll-view class="primary-category" scroll-y :showScrollbar="false">
@@ -67,17 +83,23 @@
 							<text class="tertiary-name">{{ item.name }}</text>
 						</view>
 					</view>
-					<view v-else class="tertiary-empty">
-						<text class="tertiary-empty-title">暂未配置子分类</text>
-						<text class="tertiary-empty-hint">该分类下暂时没有可浏览内容</text>
-					</view>
+					<EmptyState
+						v-else
+						icon="grid"
+						title="暂未配置子分类"
+						description="该分类下暂时没有可浏览内容"
+						compact
+					/>
 				</view>
 			</scroll-view>
 			</template>
-			<view v-else class="secondary-empty-state">
-				<text class="secondary-empty-title">暂未配置二级分类</text>
-				<text class="secondary-empty-hint">该分类下暂无可浏览内容</text>
-			</view>
+			<EmptyState
+				v-else
+				icon="grid"
+				title="暂未配置二级分类"
+				description="该分类下暂无可浏览内容"
+				fill
+			/>
 		</view>
 		</template>
 	</view>
@@ -85,10 +107,13 @@
 
 <script setup>
 import { getCurrentInstance, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import EmptyState from '@/components/empty-state.vue'
 import { fetchProductCategoryTree } from '../../utils/api.js'
 import { getStoragePreviewUrl } from '@/utils/config.js'
+import { isShopAppBuild } from '@/utils/mall-app-context.js'
 
 const instance = getCurrentInstance()
+const shopApp = isShopAppBuild()
 
 const currentPrimaryIndex = ref(0)
 const currentSecondaryIndex = ref(0)
@@ -184,7 +209,9 @@ function handleTertiaryScroll(event) {
 
 function goToProductList(item) {
   uni.navigateTo({
-    url: `/pages/product/list?categoryName=${encodeURIComponent(item.name)}&searchKeyword=${encodeURIComponent(item.name)}`
+    url: shopApp
+      ? `/pages/product/list?categoryId=${encodeURIComponent(item.id)}&categoryName=${encodeURIComponent(item.name)}`
+      : `/pages/product/list?categoryName=${encodeURIComponent(item.name)}&searchKeyword=${encodeURIComponent(item.name)}`
   })
 }
 

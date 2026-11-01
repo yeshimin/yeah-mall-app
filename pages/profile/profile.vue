@@ -9,14 +9,14 @@
           <text v-if="!userLoading && !userError" class="user-meta">{{ userInfo.account ? '会员 · ' + userInfo.account : '会员' }}</text>
         </view>
       </view>
-      <view class="edit-arrow"></view>
+      <AppIcon name="chevron" tone="muted" :size="40" />
     </view>
     
     <!-- 订单管理 -->
     <view class="profile-section profile-order-panel">
       <view class="section-header" @click="viewAllOrders">
         <text class="section-title">我的订单</text>
-        <view class="section-more">全部订单</view>
+        <view class="section-more">全部订单 <AppIcon name="chevron" tone="muted" :size="28" /></view>
       </view>
       <view class="order-stats">
         <view class="stat-item" v-for="stat in orderStats" :key="stat.key" @click="viewOrdersByStatus(stat)">
@@ -38,7 +38,7 @@
       <view v-for="menu in menus" :key="menu.name" class="menu-item" @click="openMenu(menu)">
         <image class="menu-icon" :src="menu.icon" mode="aspectFit" :draggable="false" />
         <text class="menu-text">{{ menu.name }}</text>
-        <view class="menu-arrow"></view>
+        <AppIcon name="chevron" tone="muted" :size="30" />
       </view>
     </view>
   </view>
@@ -47,6 +47,7 @@
 <script setup>
 import { reactive, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
+import AppIcon from '@/components/app-icon.vue'
 import { fetchOrderCounts, fetchUserDetail } from '../../utils/api.js'
 import { handleAuthFailure, isAuthenticated } from '../../utils/auth.js'
 import { getStoragePreviewUrl } from '../../utils/config.js'
@@ -226,17 +227,6 @@ onShow(() => {
   flex-direction: column;
 }
 
-.edit-arrow {
-  width: 14rpx;
-  height: 14rpx;
-  flex: 0 0 auto;
-  margin-left: 20rpx;
-  color: var(--ym-brand);
-  border-top: 2rpx solid currentColor;
-  border-right: 2rpx solid currentColor;
-  transform: rotate(45deg);
-}
-
 .profile-section {
   overflow: hidden;
   margin-top: 20rpx;
@@ -269,15 +259,6 @@ onShow(() => {
   font-size: 23rpx;
 }
 
-.section-more::after {
-  width: 10rpx;
-  height: 10rpx;
-  border-top: 2rpx solid currentColor;
-  border-right: 2rpx solid currentColor;
-  content: '';
-  transform: rotate(45deg);
-}
-
 .order-stats {
   display: flex;
   padding: 28rpx 12rpx 30rpx;
@@ -305,8 +286,8 @@ onShow(() => {
 }
 
 .stat-symbol {
-  width: 42rpx;
-  height: 42rpx;
+  width: 38rpx;
+  height: 38rpx;
   background: transparent;
   font-size: 23rpx;
   font-weight: 700;
@@ -395,16 +376,6 @@ onShow(() => {
   font-size: 27rpx;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.menu-arrow {
-  width: 12rpx;
-  height: 12rpx;
-  flex: 0 0 auto;
-  color: var(--ym-muted);
-  border-top: 2rpx solid currentColor;
-  border-right: 2rpx solid currentColor;
-  transform: rotate(45deg);
 }
 
 .stat-item:active,

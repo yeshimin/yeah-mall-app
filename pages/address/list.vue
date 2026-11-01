@@ -6,20 +6,26 @@
 			<view v-if="loading" class="loading-container">
 				<text class="loading-text">加载中...</text>
 			</view>
-			<view v-else-if="loadError" class="empty-state">
-				<text class="empty-text">{{ loadError }}</text>
-				<button class="add-address-btn" @click="fetchAddressList">重新加载</button>
-			</view>
+			<EmptyState
+				v-else-if="loadError"
+				icon="close"
+				tone="danger"
+				title="地址加载失败"
+				:description="loadError"
+				action-text="重新加载"
+				fill
+				@action="fetchAddressList"
+			/>
 			
 			<template v-else>
 				<!-- 无地址提示 -->
-				<view class="empty-state" v-if="addressList.length === 0">
-					<image class="empty-icon-image" src="/static/icons/location.png" mode="aspectFit" />
-					<text class="empty-text">暂无收货地址</text>
-					<view class="empty-action">
-						<button class="add-address-btn" @click="goToAddAddress">立即添加收货地址</button>
-					</view>
-				</view>
+				<EmptyState
+					v-if="addressList.length === 0"
+					icon="location"
+					title="暂无收货地址"
+					description="新增地址后，可在下单时快速选择"
+					fill
+				/>
 				
 				<!-- 地址列表 -->
 				<view class="address-item" v-for="(address, index) in addressList" :key="address.id">
@@ -37,11 +43,11 @@
 					</view>
 					
 					<view class="address-actions">
-						<view class="action-btn edit-btn" @click.stop="goToEditAddress(address.id)">
-							<text>编辑</text>
-						</view>
 						<view class="action-btn default-btn" @click.stop="setDefaultAddress(address.id)" v-if="!address.isDefault">
 							<text>设为默认</text>
+						</view>
+						<view class="action-btn edit-btn" @click.stop="goToEditAddress(address.id)">
+							<text>编辑</text>
 						</view>
 						<view class="action-btn delete-btn" @click.stop="handleDeleteAddress(address.id)">
 							<text>删除</text>
@@ -53,8 +59,7 @@
 		
 		<!-- 底部添加按钮 -->
 		<view class="bottom-add" @click="goToAddAddress">
-			<text>+</text>
-			<text>新增收货地址</text>
+			<view class="bottom-add-button"><text>新增地址</text></view>
 		</view>
 	</view>
 </template>
@@ -62,6 +67,7 @@
 <script setup>
 import { ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
+import EmptyState from '@/components/empty-state.vue'
 import {
   queryAddressList,
   deleteAddress as deleteAddressApi,
@@ -83,10 +89,6 @@ function fetchAddressList() {
     .catch((error) => {
       console.error('获取地址列表失败:', error)
       loadError.value = error?.message || '地址列表加载失败，请稍后重试'
-      uni.showToast({
-        title: '获取地址列表失败',
-        icon: 'none'
-      })
     })
     .finally(() => {
       loading.value = false
@@ -114,8 +116,9 @@ function selectAddress(address) {
 }
 
 function goToAddAddress() {
+  const query = fromOrder.value ? '?fromOrder=true' : ''
   uni.navigateTo({
-    url: '/pages/address/edit'
+    url: `/pages/address/edit${query}`
   })
 }
 
@@ -137,7 +140,7 @@ function setDefaultAddress(id) {
   })
     .then(() => {
       uni.showToast({
-        title: '设置默认地址成功',
+        title: '已设为默认',
         icon: 'success'
       })
       fetchAddressList()
@@ -181,7 +184,6 @@ function handleDeleteAddress(id) {
 
 onLoad((options = {}) => {
   fromOrder.value = options.fromOrder === 'true'
-  fetchAddressList()
 })
 
 onShow(() => {
@@ -395,18 +397,21 @@ onShow(() => {
 }
 
 .address-content {
-  padding: 20rpx 24rpx 40rpx;
+  /* 为固定底部主按钮预留可见的滚动末尾空间。 */
+  padding: 0 0 80rpx;
 }
 
-.address-item,
-.empty-state {
-  margin: 0 0 18rpx;
-  padding: 24rpx;
-  border: 1rpx solid var(--ym-line);
-  border-radius: var(--ym-radius-card);
+.address-item {
+  margin: 0;
+  padding: 28rpx 32rpx;
+  border: 0;
+  border-bottom: 1rpx solid var(--ym-line);
+  border-radius: 0;
   background: var(--ym-surface);
   box-shadow: none;
 }
+
+.empty-state { margin: 24rpx; padding: 48rpx 24rpx; border: 0; border-radius: 0; background: var(--ym-surface); box-shadow: none; }
 
 .name,
 .edit-btn {
@@ -449,9 +454,37 @@ onShow(() => {
   height: auto;
   box-sizing: border-box;
   padding: 14rpx 24rpx calc(14rpx + env(safe-area-inset-bottom));
-  color: #fff;
   border-top: 1rpx solid var(--ym-line);
-  background: var(--ym-brand);
+  background: rgba(255,255,255,.98);
   box-shadow: none;
+}
+
+.bottom-add-button { display: flex; width: 100%; height: 88rpx; align-items: center; justify-content: center; border-radius: 20rpx; color: #fff; background: var(--ym-brand); font-size: 28rpx; font-weight: 700; }
+.bottom-add-button text:first-child { margin-right: 10rpx; font-size: 36rpx; }
+
+/* 地址是连续列表，只保留条目之间的分隔。 */
+.address-list,
+.address-content {
+  background: var(--ym-surface);
+}
+
+.address-item:last-child {
+  border-bottom: 0;
+}
+
+.address-info {
+  margin-bottom: 0;
+  padding-bottom: 12rpx;
+  border-bottom: 0;
+}
+
+.address-actions {
+  margin-top: 4rpx;
+  gap: 36rpx;
+}
+
+.bottom-add-button text:first-child {
+  margin-right: 0;
+  font-size: 28rpx;
 }
 </style>

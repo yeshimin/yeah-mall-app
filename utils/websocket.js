@@ -164,8 +164,15 @@ class WebSocketManager {
 
     // 处理其他消息
     const handlerKey = `${category}:${command}`;
-    if (this.messageHandlers[handlerKey]) {
-      this.messageHandlers[handlerKey](message);
+    const handlers = this.messageHandlers[handlerKey];
+    if (handlers) {
+      handlers.forEach((handler) => {
+        try {
+          handler(message);
+        } catch (error) {
+          console.error(`WebSocket: 消息处理器执行失败 [${handlerKey}]`, error);
+        }
+      });
     }
   }
 
@@ -342,13 +349,27 @@ class WebSocketManager {
   // 注册消息处理器
   on(category, command, callback) {
     const handlerKey = `${category}:${command}`;
-    this.messageHandlers[handlerKey] = callback;
+    if (!this.messageHandlers[handlerKey]) {
+      this.messageHandlers[handlerKey] = new Set();
+    }
+    this.messageHandlers[handlerKey].add(callback);
   }
 
   // 移除消息处理器
-  off(category, command) {
+  off(category, command, callback) {
     const handlerKey = `${category}:${command}`;
-    delete this.messageHandlers[handlerKey];
+    if (!callback) {
+      delete this.messageHandlers[handlerKey];
+      return;
+    }
+    const handlers = this.messageHandlers[handlerKey];
+    if (!handlers) {
+      return;
+    }
+    handlers.delete(callback);
+    if (handlers.size === 0) {
+      delete this.messageHandlers[handlerKey];
+    }
   }
 
   // 注册重连成功处理器
