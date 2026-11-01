@@ -1093,7 +1093,7 @@ page,
 
 .review-sub-tabs {
   flex: 0 0 70rpx;
-  top: 88rpx;
+  top: 0;
   border-bottom-color: var(--ym-line);
   position: relative;
 }
