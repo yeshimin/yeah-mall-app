@@ -77,6 +77,7 @@ onShow(() => {
 	uni-page,
 	uni-page-wrapper {
 		background-color: #f4f6f3;
+		font-family: "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
 	}
 
 	/* 禁用所有滚动条 */
@@ -91,10 +92,14 @@ onShow(() => {
 	/* 页面容器样式 */
 	page {
 		height: 100%;
+		--ym-font-body: "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+		--ym-font-display: "DIN Condensed", "Arial Narrow", "Roboto Condensed", var(--ym-font-body);
+		--ym-font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 		--ym-ink: #17251f;
 		--ym-ink-secondary: #30423a;
 		--ym-brand: #24634f;
 		--ym-brand-strong: #174b3b;
+		--ym-brand-disabled: #729487;
 		--ym-brand-soft: #e8f2ed;
 		--ym-price: #be412b;
 		--ym-price-soft: #f9ebe7;
@@ -105,7 +110,14 @@ onShow(() => {
 		--ym-muted: #65726a;
 		--ym-muted-light: #6b776f;
 		--ym-warning: #986019;
+		--ym-warning-soft: #fbf0df;
 		--ym-danger: #b6403a;
+		--ym-rating: #c98b2e;
+		--ym-info: #3d7a78;
+		--ym-info-soft: #e7f0f3;
+		--ym-disabled: #a9b4ae;
+		--ym-image-placeholder: #e6ebe8;
+		--ym-mask: rgba(18, 32, 25, 0.42);
 		--ym-surface-subtle: #f8faf8;
 		--ym-radius-card: 24rpx;
 		--ym-radius-control: 16rpx;
@@ -114,6 +126,7 @@ onShow(() => {
 		--ym-shadow-card: 0 8rpx 24rpx rgba(18, 38, 29, 0.06);
 		color: var(--ym-ink);
 		background-color: var(--ym-paper);
+		font-family: var(--ym-font-body);
 	}
 
 	/* 设置页面根元素的样式 */
@@ -122,6 +135,7 @@ onShow(() => {
 		display: flex;
 		flex-direction: column;
 		background-color: var(--ym-paper);
+		font-family: var(--ym-font-body);
 	}
 	
 	/* 设置页面主要内容区域的样式 */
@@ -145,6 +159,64 @@ onShow(() => {
 
 	button {
 		box-sizing: border-box;
+	}
+
+	button,
+	input,
+	textarea,
+	picker,
+	uni-button,
+	uni-input,
+	uni-textarea,
+	uni-picker {
+		font-family: inherit;
+	}
+
+	/* 价格与关键金额沿用原型的紧凑数字字体。 */
+	.product-price,
+	.current-price,
+	.popup-price,
+	.goods-price,
+	.total-price,
+	.amount-value,
+	.refund-amount,
+	.coupon-amount,
+	.coupon-value,
+	.balance-value,
+	.price-value,
+	.points-value,
+	.ledger-value,
+	.seckill-price,
+	.original-price-text {
+		font-family: var(--ym-font-display);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.review-rate-value {
+		font-family: var(--ym-font-display);
+		font-variant-numeric: tabular-nums;
+	}
+
+	/* 编号、运单号、时间和计数使用统一等宽数字。 */
+	.mono,
+	.order-no,
+	.tracking-number,
+	.ledger-time,
+	.history-time,
+	.message-time,
+	.content-count,
+	.description-count {
+		font-family: var(--ym-font-mono);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.review-stat > text:first-child,
+	.summary-value,
+	.quantity-value,
+	.stat-number,
+	.metric-number {
+		font-family: var(--ym-font-mono);
+		font-variant-numeric: tabular-nums;
 	}
 
 	button::after {

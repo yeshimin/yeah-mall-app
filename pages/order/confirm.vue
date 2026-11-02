@@ -71,14 +71,17 @@
 
 				<!-- 优惠与配送 -->
 				<view v-if="groupedOrderGoods.length" class="confirm-options">
-					<view class="option-row coupon-item" @click="selectCoupon">
+					<view class="option-row coupon-item" :class="{ disabled: !couponSelectionAvailable }" @click="selectCoupon">
 						<text>优惠券</text>
 						<view class="coupon-info">
-							<text v-if="selectedCoupon" class="selected-coupon-name">{{ selectedCoupon.name }}</text>
-							<text :class="selectedCoupon ? 'coupon-discount-value' : 'select-coupon'">
-								{{ selectedCoupon ? `-¥${couponAmount}` : '选择优惠券' }}
-							</text>
-							<AppIcon name="chevron" tone="muted" :size="30" />
+							<text v-if="!couponSelectionAvailable" class="coupon-unavailable">跨店订单暂不支持优惠券</text>
+							<template v-else>
+								<text v-if="selectedCoupon" class="selected-coupon-name">{{ selectedCoupon.name }}</text>
+								<text :class="selectedCoupon ? 'coupon-discount-value' : 'select-coupon'">
+									{{ selectedCoupon ? `-¥${couponAmount}` : '选择优惠券' }}
+								</text>
+								<AppIcon name="chevron" tone="muted" :size="30" />
+							</template>
 						</view>
 					</view>
 					<view class="option-row">
@@ -175,6 +178,8 @@ const totalAmount = computed(() => {
 const totalQuantity = computed(() => groupedOrderGoods.value
   .flatMap((shop) => shop.items)
   .reduce((total, item) => total + Number(item.quantity || 0), 0))
+
+const couponSelectionAvailable = computed(() => groupedOrderGoods.value.length === 1)
 
 function remarkKey(shopId) {
   return String(shopId || '')
@@ -382,6 +387,11 @@ function selectAddress() {
 }
 
 function selectCoupon() {
+  if (!couponSelectionAvailable.value) {
+    uni.showToast({ title: '跨店订单暂不支持使用优惠券', icon: 'none' })
+    return
+  }
+
   const couponItems = requestItems.value
     .map((item) => ({
       // 活动 SKU 使用雪花 ID，必须保留字符串避免 JavaScript 精度丢失。
@@ -400,6 +410,12 @@ function selectCoupon() {
 
   uni.setStorageSync('couponPreviewItems', couponItems)
   uni.setStorageSync('couponPreviewScene', scene.value)
+  uni.setStorageSync('couponCurrentShopName', groupedOrderGoods.value[0]?.shopName || '当前订单店铺')
+  if (selectedCoupon.value) {
+    uni.setStorageSync('couponCurrentSelection', selectedCoupon.value)
+  } else {
+    uni.removeStorageSync('couponCurrentSelection')
+  }
   uni.navigateTo({
     url: '/pages/coupons/select'
   })
@@ -737,16 +753,27 @@ onShow(() => {
     uni.removeStorageSync('selectedAddress')
   }
 
-  const storedCoupon = uni.getStorageSync('selectedCoupon')
-  if (storedCoupon) {
+  const couponCleared = uni.getStorageSync('couponSelectionCleared')
+  if (couponCleared) {
+    selectedCoupon.value = null
+    couponId.value = null
+    uni.removeStorageSync('couponSelectionCleared')
+    uni.removeStorageSync('selectedCoupon')
+  } else {
+    const storedCoupon = uni.getStorageSync('selectedCoupon')
+    if (storedCoupon) {
     selectedCoupon.value = storedCoupon
     couponId.value = storedCoupon.id
     uni.removeStorageSync('selectedCoupon')
+    }
   }
 })
 
 onUnload(() => {
   clearSeckillPollTimer()
+  uni.removeStorageSync('couponCurrentSelection')
+  uni.removeStorageSync('couponCurrentShopName')
+  uni.removeStorageSync('couponSelectionCleared')
 })
 </script>
 
@@ -782,7 +809,7 @@ onUnload(() => {
 	}
 	
 	.loading-text {
-		color: #999;
+		color: var(--ym-muted);
 		font-size: 28rpx;
 	}
 	
@@ -800,12 +827,12 @@ onUnload(() => {
 	
 	.empty-icon {
 		font-size: 80rpx;
-		color: #ddd;
+		color: var(--ym-line-strong);
 		margin-bottom: 20rpx;
 	}
 	
 	.empty-text {
-		color: #999;
+		color: var(--ym-muted);
 		font-size: 28rpx;
 	}
 
@@ -816,7 +843,7 @@ onUnload(() => {
 	.nav-title {
 		font-size: 32rpx;
 		font-weight: bold;
-		color: #333;
+		color: var(--ym-ink);
 	}
 
 	.address-section {
@@ -836,13 +863,13 @@ onUnload(() => {
 	.location-icon {
 		font-size: 36rpx;
 		margin-right: 10rpx;
-		color: #ff4757;
+		color: var(--ym-brand);
 	}
 
 	.address-text {
 		font-size: 28rpx;
 		font-weight: bold;
-		color: #333;
+		color: var(--ym-ink);
 	}
 
 	.address-content {
@@ -850,7 +877,7 @@ onUnload(() => {
 		align-items: center;
 		justify-content: space-between;
 		padding: 20rpx;
-		background-color: #f8f8f8;
+		background-color: var(--ym-surface-subtle);
 		border-radius: 12rpx;
 	}
 
@@ -866,25 +893,25 @@ onUnload(() => {
 	.address-info .name {
 		font-weight: bold;
 		margin-right: 20rpx;
-		color: #333;
+		color: var(--ym-ink);
 	}
 
 	.address-info .phone {
-		color: #999;
+		color: var(--ym-muted);
 	}
 
 	.address-full {
 		margin-top: 10rpx;
-		color: #666;
+		color: var(--ym-muted);
 	}
 
 	.no-address {
-		color: #999;
+		color: var(--ym-muted);
 	}
 
 	.arrow {
 		font-size: 28rpx;
-		color: #ccc;
+		color: var(--ym-line-strong);
 	}
 
 	/* 店铺分组样式 */
@@ -900,20 +927,20 @@ onUnload(() => {
 		display: flex;
 		align-items: center;
 		padding: 15rpx 0;
-		border-bottom: 1rpx solid #f5f5f5;
+		border-bottom: 1rpx solid var(--ym-line);
 		margin-bottom: 10rpx;
 	}
 
 	.shop-icon {
 		font-size: 32rpx;
 		margin-right: 10rpx;
-		color: #ff4757;
+		color: var(--ym-brand);
 	}
 
 	.shop-name {
 		font-size: 28rpx;
 		font-weight: bold;
-		color: #333;
+		color: var(--ym-ink);
 	}
 
 	.shop-subtotal {
@@ -921,12 +948,12 @@ onUnload(() => {
 		justify-content: flex-end;
 		align-items: center;
 		padding: 15rpx 0;
-		border-top: 1rpx dashed #eee;
+		border-top: 1rpx dashed var(--ym-line);
 		margin-top: 10rpx;
 	}
 
 	.subtotal-price {
-		color: #ff4757;
+		color: var(--ym-price);
 		font-weight: bold;
 		margin-left: 10rpx;
 	}
@@ -934,7 +961,7 @@ onUnload(() => {
 	.goods-item {
 		display: flex;
 		padding: 20rpx 0;
-		border-bottom: 1rpx solid #f5f5f5;
+		border-bottom: 1rpx solid var(--ym-line);
 	}
 
 	.goods-image {
@@ -942,7 +969,7 @@ onUnload(() => {
 		height: 160rpx;
 		border-radius: 12rpx;
 		margin-right: 20rpx;
-		background-color: #f9f9f9;
+		background-color: var(--ym-surface-subtle);
 	}
 
 	.goods-info {
@@ -955,7 +982,7 @@ onUnload(() => {
 	.goods-name {
 		font-size: 28rpx;
 		font-weight: 500;
-		color: #333;
+		color: var(--ym-ink);
 		display: block;
 		margin-bottom: 10rpx;
 		overflow: hidden;
@@ -967,7 +994,7 @@ onUnload(() => {
 
 	.goods-spec {
 		font-size: 24rpx;
-		color: #999;
+		color: var(--ym-muted);
 		display: block;
 		margin-bottom: 20rpx;
 	}
@@ -981,11 +1008,11 @@ onUnload(() => {
 	.goods-price {
 		font-size: 30rpx;
 		font-weight: bold;
-		color: #ff4757;
+		color: var(--ym-price);
 	}
 
 	.goods-quantity {
-		color: #666;
+		color: var(--ym-muted);
 		font-size: 26rpx;
 	}
 
@@ -1001,9 +1028,9 @@ onUnload(() => {
 			display: flex;
 			justify-content: space-between;
 			padding: 15rpx 0;
-			border-bottom: 1rpx solid #f5f5f5;
+			border-bottom: 1rpx solid var(--ym-line);
 			font-size: 28rpx;
-			color: #666;
+			color: var(--ym-muted);
 		}
 		
 		.coupon-item {
@@ -1018,7 +1045,7 @@ onUnload(() => {
 		
 		.coupon-name {
 			margin: 0 10rpx;
-			color: #999;
+			color: var(--ym-muted);
 			font-size: 24rpx;
 			white-space: nowrap;
 			overflow: hidden;
@@ -1028,18 +1055,18 @@ onUnload(() => {
 		
 		.select-coupon {
 			margin: 0 10rpx;
-			color: #4CAF50;
+			color: var(--ym-brand);
 			font-size: 24rpx;
 		}
 		
 		.coupon-info .arrow {
 			margin-left: 5rpx;
 			font-size: 24rpx;
-			color: #ccc;
+			color: var(--ym-line-strong);
 		}
 
 	.discount-price {
-		color: #4CAF50;
+		color: var(--ym-brand);
 	}
 
 	.total-amount {
@@ -1051,7 +1078,7 @@ onUnload(() => {
 	}
 
 	.total-price {
-		color: #ff4757;
+		color: var(--ym-price);
 	}
 
 	.bottom-bar {
@@ -1067,7 +1094,7 @@ onUnload(() => {
 		align-items: center;
 		justify-content: space-between;
 		padding: 0 30rpx;
-		border-top: 1rpx solid #f5f5f5;
+		border-top: 1rpx solid var(--ym-line);
 		box-shadow: 0 -2rpx 10rpx rgba(0, 0, 0, 0.05);
 	}
 
@@ -1078,13 +1105,13 @@ onUnload(() => {
 
 	.total-label {
 		font-size: 28rpx;
-		color: #333;
+		color: var(--ym-ink);
 	}
 
 	.total-info .total-price {
 		font-size: 40rpx;
 		font-weight: bold;
-		color: #ff4757;
+		color: var(--ym-price);
 		margin-left: 10rpx;
 	}
 
@@ -1092,18 +1119,18 @@ onUnload(() => {
 		width: 220rpx;
 		height: 80rpx;
 		line-height: 80rpx;
-		background: linear-gradient(to right, #ff6b6b, #ff4757);
+		background: var(--ym-brand);
 		color: #fff;
 		border-radius: 40rpx;
 		font-size: 30rpx;
 		font-weight: bold;
-		box-shadow: 0 4rpx 10rpx rgba(255, 71, 87, 0.3);
+		box-shadow: none;
 		border: none;
 	}
 
 	.submit-btn:active {
 		transform: scale(0.98);
-		background: linear-gradient(to right, #ff5a5a, #ff3747);
+		background: var(--ym-brand-strong);
 	}
 	.blank {
 		height: 100rpx;
@@ -1390,6 +1417,15 @@ page,
 .discount-amount {
   color: var(--ym-brand);
   text-decoration: none;
+}
+
+.coupon-item.disabled {
+  color: var(--ym-muted);
+}
+
+.coupon-unavailable {
+  color: var(--ym-muted);
+  font-size: 22rpx;
 }
 
 .delivery-value {

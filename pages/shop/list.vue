@@ -123,7 +123,7 @@ onPullDownRefresh(async () => {
 .shop-card { display: flex; min-height: 180rpx; align-items: center; gap: 20rpx; box-sizing: border-box; padding: 28rpx 32rpx; border: 0; background: var(--ym-surface); }
 .shop-logo, .shop-logo-placeholder { width: 124rpx; height: 124rpx; flex: 0 0 124rpx; border-radius: 20rpx; }
 .shop-logo { background: var(--ym-surface-subtle); }
-.shop-logo-placeholder { display: flex; align-items: center; justify-content: center; color: #fff; background: var(--ym-brand); font-size: 40rpx; font-weight: 800; }
+.shop-logo-placeholder { display: flex; align-items: center; justify-content: center; color: #fff; background: var(--ym-brand); font-size: 40rpx; font-weight: 700; }
 .shop-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 14rpx; }
 .shop-name { overflow: hidden; color: var(--ym-ink); font-size: 28rpx; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
 .shop-products { color: var(--ym-muted); font-size: 22rpx; }

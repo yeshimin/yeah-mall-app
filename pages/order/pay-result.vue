@@ -323,7 +323,7 @@ onUnload(stopPolling)
 }
 
 .result-icon.state-failed {
-  background: #fff0ed;
+  background: var(--ym-price-soft);
 }
 
 .result-title {
@@ -372,7 +372,7 @@ onUnload(stopPolling)
 }
 
 .mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--ym-font-mono);
 }
 
 .processing-note {
@@ -392,8 +392,8 @@ onUnload(stopPolling)
   width: 14rpx;
   height: 14rpx;
   border-radius: 50%;
-  background: #d99a2b;
-  box-shadow: 0 0 0 8rpx #fff3d7;
+  background: var(--ym-warning);
+  box-shadow: 0 0 0 8rpx var(--ym-warning-soft);
   animation: pulse 1.4s infinite;
 }
 

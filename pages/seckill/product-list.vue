@@ -1,539 +1,495 @@
 <template>
-  <view class="container">
-    <!-- 活动信息 -->
-    <view class="activity-info-section" v-if="activityInfo">
-      <view class="activity-header">
-        <text class="activity-name">{{ activityInfo.name }}</text>
-        <view class="activity-status" :class="{ active: activityInfo.status === '5' }">
-          <text class="status-text">{{ getActivityStatusText(activityInfo.status) }}</text>
-        </view>
+  <view class="page">
+    <view v-if="activity" class="activity-summary">
+      <view class="summary-meta">
+        <text class="status-tag" :class="{ active: activity.purchasable }">{{ activityStatusText }}</text>
+        <text class="activity-time">活动时间 · {{ formatRange(activity.activityBeginTime, activity.activityEndTime) }}</text>
       </view>
-      <text class="activity-description">{{ activityInfo.description }}</text>
-      <view class="activity-time">
-        <text class="time-label">活动时间：</text>
-        <text class="time-text">{{ activityInfo.activityBeginTime }} - {{ activityInfo.activityEndTime }}</text>
-      </view>
+      <text class="activity-name">{{ activity.name }}</text>
+      <text class="activity-copy">{{ activitySummaryText }}</text>
     </view>
 
-    <!-- 秒杀商品列表 -->
-    <view class="seckill-products">
-      <view class="section-title">秒杀商品</view>
-      <view 
-        v-for="(product, index) in seckillProducts" 
-        :key="product.id"
-        class="product-item"
-        @click="goToProductDetail(product.id)"
-      >
-        <!-- 商品图片 -->
-        <view class="product-image-container">
-          <image 
-            class="product-image" 
-            :src="product.image"
-            @load="handleImageLoad"
-            @error="handleImageError"
-          />
-          <!-- 秒杀标签 -->
-          <view class="seckill-tag">
-            <text class="seckill-tag-text">秒杀</text>
-          </view>
+    <scroll-view v-if="activity && sessions.length" scroll-x class="session-scroll" :show-scrollbar="false">
+      <view class="session-row">
+        <view
+          v-for="session in sessionOptions"
+          :key="session.id"
+          class="session-tab"
+          :class="{ active: selectedSessionId === session.id }"
+          @click="selectSession(session.id)"
+        >
+          <text class="session-name">{{ session.displayName || session.name }}</text>
+          <text class="session-status">{{ sessionStatusText(session) }}</text>
         </view>
+      </view>
+    </scroll-view>
 
-        <!-- 商品信息 -->
-        <view class="product-info">
+    <view v-if="(!initialized || loading) && !products.length" class="page-state">秒杀商品加载中...</view>
+    <EmptyState
+      v-else-if="loadError && !products.length"
+      icon="clock"
+      title="秒杀商品加载失败"
+      :description="loadError"
+      action-text="重新加载"
+      fill
+      @action="initializePage"
+    />
+    <EmptyState
+      v-else-if="!products.length"
+      icon="box"
+      title="当前场次暂无商品"
+      description="可以切换其他场次继续浏览"
+      fill
+    />
+
+    <view v-else class="product-list">
+      <view v-for="product in products" :key="product.id" class="product-row" @click="openProduct(product)">
+        <image class="product-image" :src="product.image" mode="aspectFill" @error="useFallbackImage(product)" />
+        <view class="product-copy">
           <text class="product-name">{{ product.name }}</text>
-          
-          <!-- 商家和场次信息 -->
-          <view class="product-meta">
-            <text class="mch-name">{{ product.mchName }}</text>
-            <text class="shop-name">{{ product.shopName }}</text>
-            <text class="session-name">{{ product.sessionName }}</text>
-          </view>
-          
-          <!-- 价格信息 -->
-          <view class="price-container">
-            <view class="seckill-price">
-              <text class="price-symbol">￥</text>
-              <text class="price-value">{{ product.seckillPrice }}</text>
+          <text class="product-meta">{{ product.shopName || product.mchName || '商城店铺' }} · {{ sessionDisplayName(product) }}</text>
+          <view class="product-price-row">
+            <view class="price-copy">
+              <text class="seckill-price"><text class="price-symbol">¥</text>{{ product.seckillPrice }}</text>
+              <text class="origin-price">¥{{ product.originalPrice }}</text>
             </view>
-            <view class="original-price">
-              <text class="original-price-text">￥{{ product.originalPrice }}</text>
-            </view>
+            <text class="product-sales">已售 {{ product.sales }}</text>
           </view>
-
-
         </view>
-        
-        <!-- 透明覆盖层，确保点击事件被捕获 -->
-        <view class="product-overlay"></view>
+        <view class="buy-button" :class="{ disabled: !canBuy(product) }" @click.stop="handleBuy(product)">
+          {{ productButtonText(product) }}
+        </view>
       </view>
     </view>
 
-    <!-- 加载状态 -->
-    <view v-if="loading || !loaded" class="loading-container">
-      <text class="loading-text">加载中...</text>
-    </view>
-
-    <view v-else-if="loadError" class="empty-container">
-      <text class="empty-text">{{ loadError }}</text>
-      <text class="state-retry" @click="fetchSeckillProducts(activityInfo.id)">重新加载</text>
-    </view>
-
-    <!-- 无数据 -->
-    <view v-else-if="seckillProducts.length === 0" class="empty-container">
-      <text class="empty-text">暂无秒杀商品</text>
-    </view>
+    <view v-if="loadingMore" class="load-more">加载中...</view>
+    <ListBoundary v-else-if="initialized && products.length && !hasMore" text="活动商品已全部展示" />
   </view>
 </template>
 
 <script setup>
-import { ref } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
-import { BASE_API, getStoragePreviewUrl } from '@/utils/config.js'
+import { computed, ref } from 'vue'
+import { onLoad, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
+import EmptyState from '@/components/empty-state.vue'
+import ListBoundary from '@/components/list-boundary.vue'
 import { authRequest } from '@/utils/auth.js'
+import { BASE_API, getStoragePreviewUrl } from '@/utils/config.js'
 
-const activityInfo = ref(null)
-const seckillProducts = ref([])
+const activityId = ref('')
+const activity = ref(null)
+const sessions = ref([])
+const selectedSessionId = ref('')
+const products = ref([])
+const current = ref(1)
+const hasMore = ref(true)
 const loading = ref(false)
+const loadingMore = ref(false)
+const initialized = ref(false)
 const loadError = ref('')
-const loaded = ref(false)
+const pageSize = 10
 
-function handleImageLoad() {}
+const sessionOptions = computed(() => [
+  { id: '', name: '全部', status: activity.value?.purchasable ? '进行中' : '仅查看' },
+  ...sessions.value
+])
 
-function handleImageError(error) {
-  void error
+const activityStatusText = computed(() => activity.value?.purchasable ? '进行中' : '已结束')
+const activitySummaryText = computed(() => activity.value?.purchasable
+  ? '选择当前场次商品，秒杀库存售完即止。'
+  : '活动已经结束，商品仅供查看。')
+
+function request(options) {
+  return new Promise((resolve, reject) => authRequest(options, resolve, reject))
 }
 
-function goToProductDetail(productId) {
-  if (!activityInfo.value) {
-    return
-  }
-
-  uni.navigateTo({
-    url: `/pages/product/detail?productId=${productId}&scene=seckill&activityBeginTime=${encodeURIComponent(activityInfo.value.activityBeginTime)}&activityEndTime=${encodeURIComponent(activityInfo.value.activityEndTime)}&activityId=${encodeURIComponent(activityInfo.value.id)}`
+async function fetchActivityDetail() {
+  const res = await request({
+    url: `${BASE_API}/app/seckill/queryActivityDetail?id=${encodeURIComponent(activityId.value)}`,
+    method: 'GET',
+    header: { 'Content-Type': 'application/json' }
   })
+  if (res.statusCode !== 200 || res.data.code !== 0) {
+    throw new Error((res.data && res.data.message) || '秒杀活动加载失败')
+  }
+  activity.value = res.data.data || null
+  sessions.value = (activity.value?.sessions || []).map((item) => ({
+    ...item,
+    id: String(item.id),
+    displayName: formatSessionName(item)
+  }))
+  const currentSession = sessions.value.find((item) => item.purchasable)
+  selectedSessionId.value = currentSession ? currentSession.id : ''
 }
 
-function fetchSeckillProducts(activityId) {
-  if (loading.value) {
-    return
+async function loadProducts(reset = false) {
+  if (loading.value || (!reset && !hasMore.value)) return
+  if (reset) {
+    current.value = 1
+    hasMore.value = true
+    products.value = []
   }
 
   loading.value = true
+  loadingMore.value = !reset && products.value.length > 0
   loadError.value = ''
-  authRequest({
-    url: `${BASE_API}/app/seckill/queryProduct?activityId=${activityId}`,
-    method: 'GET',
-    header: {
-      'Content-Type': 'application/json'
+  try {
+    const sessionQuery = selectedSessionId.value
+      ? `&sessionId=${encodeURIComponent(selectedSessionId.value)}`
+      : ''
+    const res = await request({
+      url: `${BASE_API}/app/seckill/queryProduct?activityId=${encodeURIComponent(activityId.value)}${sessionQuery}&current=${current.value}&size=${pageSize}`,
+      method: 'GET',
+      header: { 'Content-Type': 'application/json' }
+    })
+    if (res.statusCode !== 200 || res.data.code !== 0) {
+      throw new Error((res.data && res.data.message) || '秒杀商品加载失败')
     }
-  }, (res) => {
-    if (res.statusCode === 200 && res.data.code === 0) {
-      const responseData = res.data.data || {}
-      seckillProducts.value = (responseData.records || []).map((item) => ({
-        id: item.id,
-        name: item.name,
-        image: getStoragePreviewUrl(item.mainImage),
-        seckillPrice: formatPrice(item.minSeckillPrice),
-        originalPrice: formatPrice(item.minOriginPrice),
-        mchName: item.mchName,
-        shopName: item.shopName,
-        sessionName: item.sessionName
-      }))
-    } else {
-      console.error('获取秒杀商品失败:', res.data && res.data.message)
-      seckillProducts.value = []
-      loadError.value = (res.data && res.data.message) || '秒杀商品加载失败'
+
+    const data = res.data.data || {}
+    const records = (data.records || []).map((item) => ({
+      ...item,
+      id: String(item.id),
+      sessionId: String(item.sessionId || ''),
+      image: item.mainImage ? getStoragePreviewUrl(item.mainImage) : '/static/logo.png',
+      seckillPrice: formatPrice(item.minSeckillPrice),
+      originalPrice: formatPrice(item.minOriginPrice),
+      sales: Number(item.sales || 0)
+    }))
+    products.value = reset ? records : products.value.concat(records)
+    const page = Number(data.current || current.value)
+    const pages = Number(data.pages || 0)
+    hasMore.value = page < pages
+    if (hasMore.value) current.value = page + 1
+  } catch (error) {
+    loadError.value = error?.message || '网络错误，请稍后重试'
+    if (!reset && products.value.length) {
+      uni.showToast({ title: loadError.value, icon: 'none' })
     }
+  } finally {
     loading.value = false
-    loaded.value = true
-  }, (error) => {
-    console.error('请求秒杀商品失败:', error)
-    seckillProducts.value = []
-    loadError.value = '网络错误，请稍后重试'
-    loading.value = false
-    loaded.value = true
+    loadingMore.value = false
+  }
+}
+
+async function initializePage() {
+  initialized.value = false
+  loadError.value = ''
+  try {
+    await fetchActivityDetail()
+    await loadProducts(true)
+  } catch (error) {
+    loadError.value = error?.message || '秒杀活动暂不可用'
+  } finally {
+    initialized.value = true
+  }
+}
+
+function selectSession(id) {
+  if (selectedSessionId.value === id || loading.value) return
+  selectedSessionId.value = id
+  loadProducts(true)
+}
+
+function sessionForProduct(product) {
+  return sessions.value.find((item) => item.id === String(product.sessionId || ''))
+}
+
+function sessionDisplayName(product) {
+  return sessionForProduct(product)?.displayName || product.sessionName || '秒杀场次'
+}
+
+function formatSessionName(session) {
+  const text = String(session?.beginTime || '').replace('T', ' ')
+  const matched = text.match(/\s(\d{2}:\d{2})/)
+  return matched ? `${matched[1]} 场` : (session?.name || '秒杀场次')
+}
+
+function canBuy(product) {
+  return activity.value?.purchasable === true && sessionForProduct(product)?.purchasable === true
+}
+
+function productButtonText(product) {
+  if (activity.value?.purchasable !== true) return '已结束'
+  const session = sessionForProduct(product)
+  if (!session) return '查看'
+  return session.purchasable ? '抢购' : sessionStatusText(session)
+}
+
+function handleBuy(product) {
+  if (!canBuy(product)) return
+  openProduct(product)
+}
+
+function openProduct(product) {
+  uni.navigateTo({
+    url: `/pages/product/detail?productId=${encodeURIComponent(product.id)}&scene=seckill&activityId=${encodeURIComponent(activityId.value)}`
   })
 }
 
-function formatPrice(value) {
-  if (value == null || value === '' || !Number.isFinite(Number(value))) {
-    return '--'
-  }
-  return Number(value).toFixed(2)
+function sessionStatusText(session) {
+  if (session.id === '') return session.status
+  if (session.purchasable) return '进行中'
+  const now = parseDate(activity.value?.serverTime)
+  const begin = parseDate(session.beginTime)
+  const end = parseDate(session.endTime)
+  if (now && begin && now < begin) return '未开始'
+  if (now && end && now > end) return '已结束'
+  return activity.value?.purchasable ? '不可抢购' : '已结束'
 }
 
-function getActivityStatusText(status) {
-  const statusMap = {
-    '1': '新建',
-    '2': '发布',
-    '3': '开始报名',
-    '4': '结束报名',
-    '5': '开始活动',
-    '6': '结束活动'
+function parseDate(value) {
+  if (!value) return null
+  const date = new Date(String(value).replace('T', ' ').replace(/-/g, '/'))
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+function formatShortTime(value) {
+  if (!value) return '--'
+  const text = String(value).replace('T', ' ')
+  const matched = text.match(/^\d{4}-(\d{2})-(\d{2})\s+(\d{2}:\d{2})/)
+  if (!matched) return text
+  return `${Number(matched[1])}月${Number(matched[2])}日 ${matched[3]}`
+}
+
+function formatRange(beginTime, endTime) {
+  const begin = formatShortTime(beginTime)
+  const end = formatShortTime(endTime)
+  const beginDate = String(beginTime || '').replace('T', ' ').slice(0, 10)
+  const endDate = String(endTime || '').replace('T', ' ').slice(0, 10)
+  if (beginDate && beginDate === endDate && end !== '--') {
+    return `${begin} – ${String(endTime).replace('T', ' ').slice(11, 16)}`
   }
-  return statusMap[status] || '未知状态'
+  return `${begin} – ${end}`
+}
+
+function formatPrice(value) {
+  return value == null || value === '' || !Number.isFinite(Number(value)) ? '--' : Number(value).toFixed(2)
+}
+
+function useFallbackImage(product) {
+  product.image = '/static/logo.png'
 }
 
 onLoad((options = {}) => {
-  const activityId = options.activityId
-  if (!activityId) {
+  activityId.value = options.activityId ? decodeURIComponent(options.activityId) : ''
+  if (!activityId.value) {
     loadError.value = '缺少秒杀活动ID'
-    loaded.value = true
+    initialized.value = true
     return
   }
+  initializePage()
+})
 
-  activityInfo.value = {
-    id: options.activityId,
-    name: decodeURIComponent(options.activityName || ''),
-    description: decodeURIComponent(options.activityDescription || ''),
-    coverImage: decodeURIComponent(options.coverImage || ''),
-    activityBeginTime: decodeURIComponent(options.activityBeginTime || ''),
-    activityEndTime: decodeURIComponent(options.activityEndTime || ''),
-    status: options.activityStatus || ''
+onReachBottom(() => loadProducts(false))
+onPullDownRefresh(async () => {
+  try {
+    await initializePage()
+  } finally {
+    uni.stopPullDownRefresh()
   }
-
-  fetchSeckillProducts(activityId)
 })
 </script>
 
 <style scoped>
-/* 重置默认样式 */
-.container,
-.activity-list,
-.activity-item {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
-
-.container {
+.page {
   min-height: 100vh;
-  background-color: #f5f5f5;
-  padding: 0;
-  margin: 0;
-  width: 100%;
-}
-
-/* 活动信息区域 */
-.activity-info-section {
-  background-color: #ffffff;
-  padding: 16px;
-  margin-bottom: 12px;
-  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.05);
-}
-
-.activity-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 8px;
-}
-
-.activity-name {
-  font-size: 16px;
-  font-weight: 600;
-  color: #333333;
-  flex: 1;
-  margin-right: 12px;
-}
-
-.activity-description {
-  font-size: 14px;
-  color: #666666;
-  line-height: 1.4;
-  margin-bottom: 8px;
-}
-
-.activity-time {
-  font-size: 12px;
-  color: #999999;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-}
-
-.time-label {
-  margin-right: 4px;
-}
-
-.activity-status {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 12px;
-  background-color: #f0f0f0;
-  color: #666666;
-  flex-shrink: 0;
-  border: 1px solid #e0e0e0;
-}
-
-.activity-status.active {
-  background-color: #fff0f0;
-  color: #ff4444;
-  border-color: #ffcccc;
-}
-
-/* 秒杀商品列表样式 */
-.seckill-products {
-  background-color: #ffffff;
-  padding: 16px;
-  margin-top: 12px;
-}
-
-.section-title {
-  font-size: 16px;
-  font-weight: 600;
-  color: #333333;
-  margin-bottom: 16px;
-  padding-bottom: 8px;
-  border-bottom: 1rpx solid #f0f0f0;
-}
-
-.product-item {
-  display: flex;
-  align-items: flex-start;
-  padding: 16px 0;
-  border-bottom: 1rpx solid #f0f0f0;
-  cursor: pointer;
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
-  position: relative;
-  z-index: 1;
-  width: 100%;
   box-sizing: border-box;
+  padding-bottom: calc(32rpx + env(safe-area-inset-bottom));
+  color: var(--ym-ink);
+  background: #fff;
 }
 
-.product-item:last-child {
-  border-bottom: none;
-}
-
-.product-image-container {
-  position: relative;
-  width: 120px;
-  height: 120px;
-  margin-right: 16px;
-  flex-shrink: 0;
-}
-
-.product-image {
-  width: 100%;
-  height: 100%;
-  border-radius: 6px;
-  object-fit: cover;
-}
-
-.seckill-tag {
-  position: absolute;
-  top: 0;
-  left: 0;
-  background-color: #ff4444;
-  color: #ffffff;
-  padding: 2px 8px;
-  border-radius: var(--ym-radius-card, 24rpx);
-  font-size: 12px;
-}
-
-.product-info {
-  flex: 1;
+.activity-summary {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  padding: 30rpx 32rpx 32rpx;
+  border-bottom: 16rpx solid var(--ym-paper);
+  background: #fff;
+}
+
+.summary-meta {
+  display: flex;
   min-width: 0;
-}
-
-.product-name {
-  font-size: 14px;
-  color: #333333;
-  line-height: 1.4;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-bottom: 4px;
-}
-
-.product-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.mch-name,
-.shop-name,
-.session-name {
-  font-size: 12px;
-  color: #999999;
-  background-color: #f5f5f5;
-  padding: 2px 6px;
-  border-radius: 4px;
-}
-
-.price-container {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-}
-
-.seckill-price {
-  display: flex;
-  align-items: baseline;
-}
-
-.price-symbol {
-  font-size: 12px;
-  color: #ff4444;
-  margin-right: 2px;
-}
-
-.price-value {
-  font-size: 20px;
-  font-weight: 600;
-  color: #ff4444;
-}
-
-.original-price {
-  font-size: 12px;
-  color: #999999;
-  text-decoration: line-through;
-}
-
-.product-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 10;
-  background-color: transparent;
-  cursor: pointer;
-}
-
-/* 加载状态样式 */
-.loading-container {
-  display: flex;
-  justify-content: center;
   align-items: center;
-  padding: 20px;
-  font-size: 14px;
-  color: #999999;
+  justify-content: space-between;
+  gap: 20rpx;
 }
 
-/* 无数据样式 */
-.empty-container {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 60px 0;
-  font-size: 14px;
-  color: #999999;
-}
-</style>
-
-<style scoped>
-.container {
-  min-height: 100vh;
-  box-sizing: border-box;
-  padding: 0 0 40rpx;
-  background: var(--ym-paper);
-}
-
-.activity-info-section {
-  margin-bottom: 0;
-  padding: 30rpx 32rpx;
-  color: #fff;
-  border-radius: 0;
-  background: var(--ym-brand);
-  box-shadow: none;
-}
-
-.activity-name {
-  color: #fff;
-  font-size: 32rpx;
-}
-
-.activity-description,
-.activity-time,
-.time-text {
-  color: rgba(255, 255, 255, 0.76);
-}
-
-.activity-status,
-.activity-status.active {
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.28);
-  border-radius: 8rpx;
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.seckill-products {
-  margin-top: 0;
-  padding: 0;
-  background: transparent;
-}
-
-.section-title {
-  margin-bottom: 16rpx;
-  padding: 24rpx 32rpx 16rpx;
-  color: var(--ym-ink);
-  border-bottom-color: var(--ym-line);
-  font-size: 30rpx;
-}
-
-.product-item {
-  margin-bottom: 0;
-  padding: 24rpx 32rpx;
-  border: 0;
-  border-bottom: 1rpx solid var(--ym-line);
-  border-radius: 0;
-  background: var(--ym-surface);
-}
-
-.product-image-container {
-  width: 210rpx;
-  height: 210rpx;
-  margin-right: 20rpx;
-}
-
-.product-image {
-  border-radius: var(--ym-radius-control);
-}
-
-.seckill-tag {
-  color: #fff;
-  border-radius: 8rpx;
-  background: var(--ym-price);
-}
-
-.product-name {
-  color: var(--ym-ink);
-  font-size: 28rpx;
-}
-
-.mch-name,
-.shop-name,
-.session-name {
+.status-tag {
+  flex: 0 0 auto;
+  padding: 5rpx 12rpx;
   color: var(--ym-muted);
   border-radius: 8rpx;
   background: var(--ym-surface-subtle);
+  font-size: 20rpx;
 }
 
-.price-symbol,
-.price-value {
+.status-tag.active {
   color: var(--ym-price);
+  background: var(--ym-price-soft);
 }
 
-.original-price,
-.loading-container,
-.empty-container {
+.activity-time {
+  overflow: hidden;
+  color: var(--ym-muted);
+  font-size: 21rpx;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activity-name {
+  margin-top: 16rpx;
+  color: var(--ym-ink);
+  font-size: 34rpx;
+  font-weight: 700;
+}
+
+.activity-copy {
+  margin-top: 10rpx;
+  color: var(--ym-muted);
+  font-size: 24rpx;
+  line-height: 1.55;
+}
+
+.session-scroll {
+  width: 100%;
+  border-bottom: 1rpx solid var(--ym-line);
+  background: #fff;
+  white-space: nowrap;
+}
+
+.session-row { display: inline-flex; padding: 0 16rpx; }
+
+.session-tab {
+  position: relative;
+  display: flex;
+  min-width: 156rpx;
+  height: 104rpx;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
   color: var(--ym-muted);
 }
 
-.state-retry {
-  display: block;
-  margin-top: 18rpx;
-  color: var(--ym-brand);
+.session-tab::after {
+  position: absolute;
+  right: 44rpx;
+  bottom: 0;
+  left: 44rpx;
+  height: 4rpx;
+  border-radius: 4rpx;
+  background: transparent;
+  content: '';
+}
+
+.session-tab.active { color: var(--ym-brand); }
+.session-tab.active::after { background: var(--ym-brand); }
+.session-name { font-size: 25rpx; font-weight: 600; }
+.session-status { margin-top: 7rpx; font-size: 20rpx; }
+
+.product-list { background: #fff; }
+
+.product-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 180rpx minmax(0, 1fr) 104rpx;
+  align-items: center;
+  gap: 22rpx;
+  padding: 28rpx 32rpx;
+  background: #fff;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.product-row::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 1rpx;
+  background: var(--ym-line);
+  content: '';
+}
+
+.product-row:active { background: var(--ym-surface-subtle); }
+
+.product-image {
+  width: 180rpx;
+  height: 168rpx;
+  border-radius: var(--ym-radius-control);
+  background: var(--ym-surface-subtle);
+}
+
+.product-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.product-name {
+  overflow: hidden;
+  color: var(--ym-ink);
+  font-size: 28rpx;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.product-meta {
+  overflow: hidden;
+  margin-top: 12rpx;
+  color: var(--ym-muted);
+  font-size: 21rpx;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.product-price-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-top: 20rpx;
+}
+
+.price-copy { display: flex; align-items: baseline; gap: 10rpx; }
+.seckill-price { color: var(--ym-price); font-size: 36rpx; font-weight: 700; }
+.price-symbol { font-size: 22rpx; }
+.origin-price { color: var(--ym-muted); font-size: 20rpx; text-decoration: line-through; }
+.product-sales { flex: 0 0 auto; color: var(--ym-muted); font-size: 20rpx; }
+
+.buy-button {
+  display: flex;
+  height: 64rpx;
+  align-self: end;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 2rpx;
+  color: #fff;
+  border-radius: 16rpx;
+  background: var(--ym-price);
+  font-size: 20rpx;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.buy-button.disabled {
+  color: var(--ym-muted);
+  background: var(--ym-surface-subtle);
+}
+
+.page-state,
+.load-more {
+  padding: 96rpx 32rpx;
+  color: var(--ym-muted);
+  text-align: center;
+  font-size: 26rpx;
+}
+
+.load-more { padding: 32rpx; }
+
+:deep(.list-boundary-line) {
+  width: 72rpx;
+  height: 2rpx;
+  background: var(--ym-line);
 }
 </style>

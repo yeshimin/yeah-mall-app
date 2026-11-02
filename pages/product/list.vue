@@ -509,7 +509,7 @@ onLoad((options = {}) => {
 
 .search-submit[disabled] {
   color: rgba(255,255,255,.82);
-  background: #729487;
+  background: var(--ym-brand-disabled);
 }
 
 .search-icon {
@@ -761,7 +761,7 @@ onLoad((options = {}) => {
 }
 
 .product-price {
-  font-size: 28rpx;
+  font-size: 42rpx;
   font-weight: 700;
   color: var(--ym-price);
 }

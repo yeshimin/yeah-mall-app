@@ -684,12 +684,12 @@ onLoad((options = {}) => {
 <style scoped>
 	/* 全局样式重置 */
 	page {
-		background-color: #f8f8f8;
+		background-color: var(--ym-paper);
 	}
 
 	/* 订单列表容器 */
 	.order-list {
-		background-color: #f8f8f8;
+		background-color: var(--ym-paper);
 		min-height: 100vh;
 	}
 
@@ -721,14 +721,14 @@ onLoad((options = {}) => {
 		align-items: center;
 		justify-content: center;
 		font-size: 28rpx;
-		color: #666;
+		color: var(--ym-muted);
 		position: relative;
 		padding: 0 20rpx;
 		box-sizing: border-box;
 	}
 
 	.tab-item.active {
-		color: #3cc51f;
+		color: var(--ym-brand);
 	}
 
 	.tab-item.active::after {
@@ -739,7 +739,7 @@ onLoad((options = {}) => {
 		transform: translateX(-50%);
 		width: 40rpx;
 		height: 4rpx;
-		background-color: #3cc51f;
+		background-color: var(--ym-brand);
 		border-radius: 2rpx;
 	}
 
@@ -747,7 +747,7 @@ onLoad((options = {}) => {
 	.review-sub-tabs {
 		display: flex;
 		background-color: #fff;
-		border-bottom: 1rpx solid #f5f5f5;
+		border-bottom: 1rpx solid var(--ym-line);
 		position: sticky;
 		top: 80rpx;
 		z-index: 80;
@@ -760,12 +760,12 @@ onLoad((options = {}) => {
 		align-items: center;
 		justify-content: center;
 		font-size: 26rpx;
-		color: #666;
+		color: var(--ym-muted);
 		position: relative;
 	}
 
 	.review-sub-tab-item.active {
-		color: #3cc51f;
+		color: var(--ym-brand);
 	}
 
 	.review-sub-tab-item.active::after {
@@ -776,7 +776,7 @@ onLoad((options = {}) => {
 		transform: translateX(-50%);
 		width: 40rpx;
 		height: 4rpx;
-		background-color: #3cc51f;
+		background-color: var(--ym-brand);
 		border-radius: 2rpx;
 	}
 
@@ -794,7 +794,7 @@ onLoad((options = {}) => {
 	}
 
 	.loading-text {
-		color: #999;
+		color: var(--ym-muted);
 		font-size: 28rpx;
 	}
 
@@ -811,12 +811,12 @@ onLoad((options = {}) => {
 
 	.empty-icon {
 		font-size: 120rpx;
-		color: #ddd;
+		color: var(--ym-line-strong);
 		margin-bottom: 30rpx;
 	}
 
 	.empty-text {
-		color: #999;
+		color: var(--ym-muted);
 		font-size: 28rpx;
 		margin-bottom: 40rpx;
 	}
@@ -825,7 +825,7 @@ onLoad((options = {}) => {
 		width: 200rpx;
 		height: 60rpx;
 		line-height: 60rpx;
-		background-color: #3cc51f;
+		background-color: var(--ym-brand);
 		color: #fff;
 		border-radius: 30rpx;
 		font-size: 28rpx;
@@ -850,11 +850,11 @@ onLoad((options = {}) => {
 	.no-more-text,
 	.load-more-text {
 		font-size: 26rpx;
-		color: #999;
+		color: var(--ym-muted);
 	}
 
 	.loading-text {
-		color: #3cc51f;
+		color: var(--ym-brand);
 	}
 
 	/* 订单项 */
@@ -872,7 +872,7 @@ onLoad((options = {}) => {
 		justify-content: space-between;
 		align-items: center;
 		padding: 20rpx;
-		border-bottom: 1rpx solid #f5f5f5;
+		border-bottom: 1rpx solid var(--ym-line);
 	}
 
 	.shop-info {
@@ -883,18 +883,18 @@ onLoad((options = {}) => {
 	.shop-icon {
 		font-size: 32rpx;
 		margin-right: 10rpx;
-		color: #3cc51f;
+		color: var(--ym-brand);
 	}
 
 	.shop-name {
 		font-size: 28rpx;
-		color: #333;
+		color: var(--ym-ink);
 		font-weight: 500;
 	}
 
 	.order-status {
 		font-size: 28rpx;
-		color: #ff4757;
+		color: var(--ym-price);
 		font-weight: 500;
 	}
 
@@ -902,7 +902,7 @@ onLoad((options = {}) => {
 	.order-goods {
 		display: flex;
 		padding: 20rpx;
-		border-bottom: 1rpx solid #f5f5f5;
+		border-bottom: 1rpx solid var(--ym-line);
 		cursor: pointer;
 	}
 
@@ -911,7 +911,7 @@ onLoad((options = {}) => {
 		height: 160rpx;
 		border-radius: 12rpx;
 		margin-right: 20rpx;
-		background-color: #f9f9f9;
+		background-color: var(--ym-surface-subtle);
 	}
 
 	.goods-info {
@@ -923,7 +923,7 @@ onLoad((options = {}) => {
 
 	.goods-name {
 		font-size: 28rpx;
-		color: #333;
+		color: var(--ym-ink);
 		margin-bottom: 10rpx;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -934,7 +934,7 @@ onLoad((options = {}) => {
 
 	.goods-spec {
 		font-size: 24rpx;
-		color: #999;
+		color: var(--ym-muted);
 		margin-bottom: 20rpx;
 	}
 
@@ -947,11 +947,11 @@ onLoad((options = {}) => {
 	.goods-price {
 		font-size: 30rpx;
 		font-weight: bold;
-		color: #ff4757;
+		color: var(--ym-price);
 	}
 
 	.goods-quantity {
-		color: #666;
+		color: var(--ym-muted);
 		font-size: 26rpx;
 	}
 
@@ -961,21 +961,21 @@ onLoad((options = {}) => {
 		justify-content: flex-end;
 		align-items: center;
 		padding: 20rpx;
-		border-bottom: 1rpx solid #f5f5f5;
+		border-bottom: 1rpx solid var(--ym-line);
 		font-size: 28rpx;
-		color: #666;
+		color: var(--ym-muted);
 	}
 
 	.total-price {
 		font-size: 32rpx;
 		font-weight: bold;
-		color: #ff4757;
+		color: var(--ym-price);
 		margin: 0 10rpx;
 	}
 
 	.shipping-fee {
 		font-size: 24rpx;
-		color: #999;
+		color: var(--ym-muted);
 	}
 
 	/* 订单时间 */
@@ -985,16 +985,16 @@ onLoad((options = {}) => {
 		align-items: center;
 		padding: 0 20rpx 20rpx 20rpx;
 		font-size: 26rpx;
-		color: #999;
-		border-bottom: 1rpx solid #f5f5f5;
+		color: var(--ym-muted);
+		border-bottom: 1rpx solid var(--ym-line);
 	}
 
 	.time-label {
-		color: #999;
+		color: var(--ym-muted);
 	}
 
 	.time-value {
-		color: #666;
+		color: var(--ym-muted);
 		margin-left: 10rpx;
 	}
 
@@ -1014,21 +1014,21 @@ onLoad((options = {}) => {
 		line-height: 60rpx;
 		border-radius: 30rpx;
 		font-size: 26rpx;
-		border: 1rpx solid #ddd;
+		border: 1rpx solid var(--ym-line-strong);
 		background-color: #fff;
-		color: #666;
+		color: var(--ym-muted);
 	}
 
 	.action-btn.primary {
-		background-color: #3cc51f;
+		background-color: var(--ym-brand);
 		color: #fff;
-		border: 1rpx solid #3cc51f;
+		border: 1rpx solid var(--ym-brand);
 	}
 
 	.action-btn.default {
 		background-color: #fff;
-		color: #666;
-		border: 1rpx solid #ddd;
+		color: var(--ym-muted);
+		border: 1rpx solid var(--ym-line-strong);
 	}
 </style>
 
@@ -1100,6 +1100,12 @@ page,
 
 .review-sub-tab-item {
   color: var(--ym-muted);
+}
+
+.review-sub-tab-item.active::after {
+  width: 90rpx;
+  height: 4rpx;
+  border-radius: 2rpx;
 }
 
 .order-content {
@@ -1278,7 +1284,7 @@ page,
   border-radius: 8rpx;
   color: var(--ym-muted);
   background: var(--ym-surface-subtle);
-  font-size: 18rpx;
+  font-size: 20rpx;
 }
 
 .order-type.type-2 { color: var(--ym-price); background: var(--ym-price-soft); }
@@ -1293,7 +1299,7 @@ page,
 
 .order-status.status-2 {
   color: var(--ym-warning);
-  background: #fbf4e9;
+  background: var(--ym-warning-soft);
 }
 
 .order-status.status-3,
@@ -1365,7 +1371,7 @@ page,
   flex: 0 0 auto;
   padding: 0;
   border: 0;
-  font-size: 18rpx;
+  font-size: 20rpx;
 }
 
 .time-value { margin-left: 0; color: var(--ym-muted); }

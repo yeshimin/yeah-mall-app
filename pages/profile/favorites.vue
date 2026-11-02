@@ -37,7 +37,7 @@
           aria-label="取消收藏"
           @click.stop="remove(item)"
         >
-          <AppIcon name="heart" tone="brand" :size="28" />
+          <AppIcon name="heart-filled" tone="brand" :size="28" />
         </view>
         <view class="content">
           <text class="name">{{ item.name || '商品已失效' }}</text>

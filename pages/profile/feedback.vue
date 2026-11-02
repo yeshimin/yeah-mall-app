@@ -412,7 +412,7 @@ onReachBottom(() => loadFeedbacks())
 
 .submit-button[disabled] {
   color: rgba(255,255,255,.82);
-  background: #729487;
+  background: var(--ym-brand-disabled);
 }
 
 .history-header {

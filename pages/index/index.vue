@@ -984,8 +984,8 @@ onUnmounted(() => {
   padding: 30rpx 20rpx 20rpx;
   background-color: #fff;
   margin-top: 20rpx;
-  border-bottom: 1rpx solid #eee;
-  color: #333;
+  border-bottom: 1rpx solid var(--ym-line);
+  color: var(--ym-ink);
 }
 
 .shop-list {
@@ -1018,7 +1018,7 @@ onUnmounted(() => {
   width: 120rpx;
   height: 120rpx;
   border-radius: 50%;
-  background-color: #f5f5f5;
+  background-color: var(--ym-paper);
   margin-bottom: 15rpx;
   box-shadow: 0 4rpx 10rpx rgba(0, 0, 0, 0.1);
   border: 2rpx solid #fff;
@@ -1027,7 +1027,7 @@ onUnmounted(() => {
 
 .shop-name {
   font-size: 26rpx;
-  color: #333;
+  color: var(--ym-ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1055,7 +1055,7 @@ onUnmounted(() => {
 .category-icon {
   width: 100rpx;
   height: 100rpx;
-  background-color: #f5f5f5;
+  background-color: var(--ym-paper);
   border-radius: 15rpx;
   margin-bottom: 15rpx;
   box-shadow: 0 4rpx 10rpx rgba(0, 0, 0, 0.1);
@@ -1063,7 +1063,7 @@ onUnmounted(() => {
 
 .category-name {
   font-size: 26rpx;
-  color: #333;
+  color: var(--ym-ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1113,7 +1113,7 @@ onUnmounted(() => {
   width: 100%;
   height: auto;
   aspect-ratio: 100 / 80;
-  border-bottom: 1rpx solid #f5f5f5;
+  border-bottom: 1rpx solid var(--ym-line);
 }
 
 .product-info {
@@ -1123,7 +1123,7 @@ onUnmounted(() => {
 .product-name {
   font-size: 28rpx;
   font-weight: bold;
-  color: #000;
+  color: var(--ym-ink);
   margin-bottom: 12rpx;
   line-height: 1.4;
   display: -webkit-box;
@@ -1140,9 +1140,9 @@ onUnmounted(() => {
 }
 
 .product-tag {
-  font-size: 18rpx;
-  color: #ff6b6b;
-  background-color: #fff0f0;
+  font-size: 20rpx;
+  color: var(--ym-price);
+  background-color: var(--ym-price-soft);
   padding: 6rpx 12rpx;
   border-radius: 6rpx;
   margin-right: 10rpx;
@@ -1158,13 +1158,13 @@ onUnmounted(() => {
 }
 
 .product-price {
-  color: #e4393c;
+  color: var(--ym-price);
   font-size: 28rpx;
   font-weight: bold;
 }
 
 .product-sales {
-  color: #999;
+  color: var(--ym-muted);
   font-size: 20rpx;
 }
 
@@ -1185,7 +1185,7 @@ onUnmounted(() => {
 .promotion-item {
   width: 350rpx;
   height: 180rpx;
-  background-color: #f5f5f5;
+  background-color: var(--ym-paper);
   border-radius: 15rpx;
   margin-right: 30rpx;
   flex-shrink: 0;
@@ -1255,14 +1255,14 @@ onUnmounted(() => {
   width: 80rpx;
   height: 80rpx;
   border-radius: 50%;
-  background-color: #f5f5f5;
+  background-color: var(--ym-paper);
   margin-bottom: 15rpx;
   box-shadow: 0 4rpx 10rpx rgba(0, 0, 0, 0.1);
 }
 
 .quick-link-text {
   font-size: 26rpx;
-  color: #333;
+  color: var(--ym-ink);
 }
 
 /* 加载状态样式 */
@@ -1273,7 +1273,7 @@ onUnmounted(() => {
   height: 200rpx;
   width: 100%;
   font-size: 28rpx;
-  color: #999;
+  color: var(--ym-muted);
 }
 </style>
 
@@ -1289,18 +1289,18 @@ onUnmounted(() => {
   margin: 0 0 16rpx;
   overflow: hidden;
   border-radius: 0;
-  background: #e6ebe8;
+  background: var(--ym-image-placeholder);
   box-shadow: none;
 }
 
 .banner-swiper {
   height: 400rpx;
-  background: #e6ebe8;
+  background: var(--ym-image-placeholder);
 }
 
 .banner-placeholder {
   height: 400rpx;
-  background: #e6ebe8;
+  background: var(--ym-image-placeholder);
 }
 
 .banner-image {
@@ -1592,7 +1592,7 @@ onUnmounted(() => {
   width: 100%;
   overflow: hidden;
   border-bottom: 1rpx solid var(--ym-line);
-  background: #e6ebe8;
+  background: var(--ym-image-placeholder);
   transition: min-height 0.18s ease;
 }
 
@@ -1612,7 +1612,7 @@ onUnmounted(() => {
 .product-image-placeholder {
   position: absolute;
   inset: 0;
-  background: #e6ebe8;
+  background: var(--ym-image-placeholder);
 }
 
 .product-info {
@@ -1664,7 +1664,7 @@ onUnmounted(() => {
 
 .product-price {
   color: var(--ym-price);
-  font-size: 34rpx;
+  font-size: 40rpx;
 }
 
 .product-sales {

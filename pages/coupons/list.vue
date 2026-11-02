@@ -315,7 +315,7 @@ onLoad(() => fetchCoupons())
   text-overflow: ellipsis;
 }
 
-.entry-desc { color: var(--ym-muted); font-size: 17rpx; }
+.entry-desc { color: var(--ym-muted); font-size: 20rpx; }
 
 .coupon-list {
   height: 0;

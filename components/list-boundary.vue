@@ -25,7 +25,7 @@ defineProps({
   box-sizing: border-box;
   padding: 24rpx 32rpx 16rpx;
   color: var(--ym-muted);
-  font-size: 20rpx;
+  font-size: 22rpx;
   text-align: center;
 }
 

@@ -256,7 +256,7 @@ onLoad(() => fetchCoupons())
 
 .note-copy { display: flex; min-width: 0; flex-direction: column; gap: 8rpx; }
 .note-title { color: var(--ym-ink); font-size: 26rpx; font-weight: 600; }
-.note-desc { color: var(--ym-muted); font-size: 19rpx; }
+.note-desc { color: var(--ym-muted); font-size: 20rpx; }
 
 .filter-tabs {
   width: 100%;

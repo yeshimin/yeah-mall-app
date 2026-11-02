@@ -178,7 +178,7 @@ function formatDateTime(value) {
   border-radius: 8rpx;
   color: var(--ym-brand);
   background: var(--ym-brand-soft);
-  font-size: 16rpx;
+  font-size: 20rpx;
 }
 
 .coupon-shop {
@@ -205,13 +205,13 @@ function formatDateTime(value) {
 
 .group-buy-tag {
   color: var(--ym-warning);
-  background: #fbf4e9;
+  background: var(--ym-warning-soft);
 }
 
 .limit-text,
 .coupon-time {
   color: var(--ym-muted);
-  font-size: 18rpx;
+  font-size: 20rpx;
 }
 
 .coupon-action {

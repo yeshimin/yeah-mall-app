@@ -637,8 +637,8 @@ onLoad((options = {}) => {
 .order-detail-page {
   min-height: 100vh;
   box-sizing: border-box;
-  color: #18231e;
-  background: #f4f6f5;
+  color: var(--ym-ink);
+  background: var(--ym-paper);
 }
 
 .page-state {
@@ -650,7 +650,7 @@ onLoad((options = {}) => {
   flex-direction: column;
   gap: 24rpx;
   padding: 40rpx;
-  color: #7b8881;
+  color: var(--ym-muted);
   font-size: 28rpx;
   text-align: center;
   background: #fff;
@@ -663,7 +663,7 @@ onLoad((options = {}) => {
   border: 0;
   border-radius: 14rpx;
   color: #fff;
-  background: #1f7a57;
+  background: var(--ym-brand);
   font-size: 26rpx;
 }
 
@@ -683,7 +683,7 @@ onLoad((options = {}) => {
   align-items: center;
   justify-content: center;
   border-radius: 24rpx;
-  background: #edf7f2;
+  background: var(--ym-brand-soft);
 }
 
 .status-copy {
@@ -693,13 +693,13 @@ onLoad((options = {}) => {
 }
 
 .status-label {
-  color: #89958f;
+  color: var(--ym-muted);
   font-size: 22rpx;
 }
 
 .status-title {
   margin-top: 6rpx;
-  color: #18231e;
+  color: var(--ym-ink);
   font-size: 38rpx;
   font-weight: 700;
 }
@@ -707,7 +707,7 @@ onLoad((options = {}) => {
 .status-description {
   margin-top: 8rpx;
   overflow: hidden;
-  color: #7b8881;
+  color: var(--ym-muted);
   font-size: 24rpx;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -725,7 +725,7 @@ onLoad((options = {}) => {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 20rpx;
-  color: #18231e;
+  color: var(--ym-ink);
   font-size: 28rpx;
   font-weight: 700;
 }
@@ -742,7 +742,7 @@ onLoad((options = {}) => {
   gap: 20rpx;
   padding: 20rpx 24rpx;
   border-radius: 20rpx;
-  background: #edf7f2;
+  background: var(--ym-brand-soft);
 }
 
 .logistics-icon-shell {
@@ -764,13 +764,13 @@ onLoad((options = {}) => {
 
 .logistics-time,
 .logistics-company {
-  color: #7b8881;
+  color: var(--ym-muted);
   font-size: 21rpx;
 }
 
 .logistics-title {
   overflow: hidden;
-  color: #18231e;
+  color: var(--ym-ink);
   font-size: 25rpx;
   font-weight: 600;
   white-space: nowrap;
@@ -786,7 +786,7 @@ onLoad((options = {}) => {
 
 .address-contact {
   display: block;
-  color: #18231e;
+  color: var(--ym-ink);
   font-size: 26rpx;
   font-weight: 600;
 }
@@ -794,14 +794,14 @@ onLoad((options = {}) => {
 .address-detail {
   display: block;
   margin-top: 10rpx;
-  color: #6f7d76;
+  color: var(--ym-muted);
   font-size: 24rpx;
   line-height: 1.6;
 }
 
 .section-empty {
   padding: 16rpx 0;
-  color: #89958f;
+  color: var(--ym-muted);
   font-size: 24rpx;
 }
 
@@ -814,7 +814,7 @@ onLoad((options = {}) => {
   min-width: 0;
   align-items: center;
   gap: 8rpx;
-  color: #7b8881;
+  color: var(--ym-muted);
   font-size: 22rpx;
   font-weight: 400;
 }
@@ -841,7 +841,7 @@ onLoad((options = {}) => {
   right: 0;
   left: 186rpx;
   height: 1rpx;
-  background: #edf0ee;
+  background: var(--ym-surface-subtle);
   content: '';
 }
 
@@ -849,7 +849,7 @@ onLoad((options = {}) => {
   width: 164rpx;
   height: 164rpx;
   border-radius: 18rpx;
-  background: #f4f6f5;
+  background: var(--ym-paper);
 }
 
 .product-copy {
@@ -863,7 +863,7 @@ onLoad((options = {}) => {
 
 .product-name {
   overflow: hidden;
-  color: #18231e;
+  color: var(--ym-ink);
   font-size: 27rpx;
   font-weight: 600;
   white-space: nowrap;
@@ -872,7 +872,7 @@ onLoad((options = {}) => {
 
 .product-spec {
   overflow: hidden;
-  color: #89958f;
+  color: var(--ym-muted);
   font-size: 22rpx;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -885,13 +885,13 @@ onLoad((options = {}) => {
 }
 
 .product-price {
-  color: #db5a41;
+  color: var(--ym-price);
   font-size: 32rpx;
   font-weight: 700;
 }
 
 .product-quantity {
-  color: #89958f;
+  color: var(--ym-muted);
   font-size: 22rpx;
 }
 
@@ -900,7 +900,7 @@ onLoad((options = {}) => {
   min-height: 68rpx;
   grid-template-columns: 32rpx minmax(0, 1fr) auto;
   align-items: start;
-  color: #89958f;
+  color: var(--ym-muted);
   font-size: 22rpx;
 }
 
@@ -927,16 +927,16 @@ onLoad((options = {}) => {
   bottom: -5rpx;
   left: 6rpx;
   width: 1rpx;
-  background: #e2e7e4;
+  background: var(--ym-line);
 }
 
 .progress-item.active .progress-dot {
-  border-color: #1f7a57;
-  background: #1f7a57;
+  border-color: var(--ym-brand);
+  background: var(--ym-brand);
 }
 
 .progress-item.active .progress-label {
-  color: #18231e;
+  color: var(--ym-ink);
   font-weight: 600;
 }
 
@@ -956,13 +956,13 @@ onLoad((options = {}) => {
   align-items: baseline;
   justify-content: space-between;
   gap: 28rpx;
-  color: #7b8881;
+  color: var(--ym-muted);
   font-size: 24rpx;
 }
 
 .key-value-list .value {
   overflow: hidden;
-  color: #34443c;
+  color: var(--ym-ink-secondary);
   text-align: right;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -982,7 +982,7 @@ onLoad((options = {}) => {
 }
 
 .amount-value {
-  color: #db5a41;
+  color: var(--ym-price);
   font-size: 34rpx;
   font-weight: 700;
 }
@@ -1011,13 +1011,13 @@ onLoad((options = {}) => {
   padding: 0;
   line-height: 1.4;
   border: 0;
-  color: #1f7a57;
+  color: var(--ym-brand);
   background: transparent;
   font-size: 22rpx;
 }
 
 .mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--ym-font-mono);
 }
 
 .action-bar {
@@ -1050,7 +1050,7 @@ onLoad((options = {}) => {
   line-height: 72rpx;
   border: 1rpx solid #d8dfdb;
   border-radius: 16rpx;
-  color: #34443c;
+  color: var(--ym-ink-secondary);
   background: #fff;
   font-size: 24rpx;
   white-space: nowrap;
@@ -1058,8 +1058,8 @@ onLoad((options = {}) => {
 
 .action-bar button.primary {
   color: #fff;
-  border-color: #1f7a57;
-  background: #1f7a57;
+  border-color: var(--ym-brand);
+  background: var(--ym-brand);
   font-weight: 600;
 }
 

@@ -298,9 +298,9 @@ onBeforeUnmount(() => {
 .auth-logo { display: block; object-fit: cover; }
 .auth-brand-copy { display: flex; flex-direction: column; gap: 6rpx; }
 .auth-brand-copy text:first-child { font-size: 25rpx; font-weight: 700; letter-spacing: 1rpx; }
-.auth-brand-copy text:last-child { color: var(--ym-muted); font-size: 16rpx; letter-spacing: 4rpx; }
+.auth-brand-copy text:last-child { color: var(--ym-muted); font-size: 20rpx; letter-spacing: 4rpx; }
 .auth-intro { display: flex; margin-top: 92rpx; flex-direction: column; }
-.auth-eyebrow { color: var(--ym-brand); font-size: 18rpx; font-weight: 700; letter-spacing: 4rpx; }
+.auth-eyebrow { color: var(--ym-brand); font-size: 20rpx; font-weight: 700; letter-spacing: 4rpx; }
 .auth-title { margin-top: 18rpx; font-size: 48rpx; font-weight: 700; }
 .auth-subtitle { margin-top: 12rpx; color: var(--ym-muted); font-size: 24rpx; line-height: 1.6; }
 .auth-form { margin-top: 54rpx; }
@@ -322,7 +322,7 @@ onBeforeUnmount(() => {
 .agreement-tick { color: #fff; font-size: 21rpx; font-weight: 700; line-height: 1; }
 .agreement-link { color: var(--ym-brand); font-weight: 600; }
 .auth-submit { width: 100%; height: 92rpx; margin-top: 34rpx; border-radius: 20rpx; color: #fff; background: var(--ym-brand); font-size: 28rpx; font-weight: 700; line-height: 92rpx; }
-.auth-submit[disabled] { color: rgba(255,255,255,.82); background: #729487; }
+.auth-submit[disabled] { color: rgba(255,255,255,.82); background: var(--ym-brand-disabled); }
 .auth-submit::after, .code-btn::after { border: 0; }
 .auth-switch { display: flex; align-items: center; justify-content: center; gap: 10rpx; margin-top: 34rpx; color: var(--ym-muted); font-size: 22rpx; }
 .auth-switch navigator { color: var(--ym-brand); font-weight: 700; }

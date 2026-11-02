@@ -344,7 +344,7 @@ onLoad((options = {}) => {
 .tracking-number text {
   overflow: hidden;
   color: var(--ym-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--ym-font-mono);
   font-size: 22rpx;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -377,12 +377,12 @@ onLoad((options = {}) => {
 
 .status-warning {
   color: #a66d12;
-  background: #fff3d7;
+  background: var(--ym-warning-soft);
 }
 
 .status-danger {
   color: var(--ym-price);
-  background: #fff0ed;
+  background: var(--ym-price-soft);
 }
 
 .status-neutral {
@@ -442,7 +442,7 @@ onLoad((options = {}) => {
   border-radius: 16rpx;
   color: var(--ym-muted);
   background: var(--ym-surface-subtle);
-  font-size: 18rpx;
+  font-size: 20rpx;
 }
 
 .order-copy {

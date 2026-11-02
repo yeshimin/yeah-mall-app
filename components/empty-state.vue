@@ -102,20 +102,20 @@ defineEmits(['action'])
 
 .empty-title {
   color: var(--ym-ink);
-  font-size: 30rpx;
-  font-weight: 650;
+  font-size: 32rpx;
+  font-weight: 700;
   line-height: 1.4;
 }
 
 .is-compact .empty-title {
-  font-size: 28rpx;
+  font-size: 26rpx;
 }
 
 .empty-description {
   max-width: 500rpx;
   margin-top: 12rpx;
   color: var(--ym-muted);
-  font-size: 23rpx;
+  font-size: 20rpx;
   line-height: 1.65;
 }
 
@@ -128,7 +128,7 @@ defineEmits(['action'])
   border: 0;
   border-radius: var(--ym-radius-control);
   background: var(--ym-brand);
-  font-size: 25rpx;
+  font-size: 22rpx;
   font-weight: 600;
   line-height: 72rpx;
 }

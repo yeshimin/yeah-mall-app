@@ -387,7 +387,7 @@ onShow(() => {
 <style scoped>
 /* 购物车容器 */
 .page-container {
-  background-color: #f5f5f5;
+  background-color: var(--ym-paper);
   display: flex;
   flex-direction: column;
 
@@ -402,22 +402,22 @@ onShow(() => {
   justify-content: space-between;
   align-items: center;
   /* height: 200rpx; */
-  background-color: #999;
+  background-color: var(--ym-surface);
   padding: 0 30rpx;
   padding-top: 16rpx;
   padding-bottom: 16rpx;
-  border-bottom: 1rpx solid #eee;
+  border-bottom: 1rpx solid var(--ym-line);
 }
 
 .header-title {
   font-size: 36rpx;
   font-weight: bold;
-  color: #333;
+  color: var(--ym-ink);
 }
 
 .edit-btn {
   font-size: 28rpx;
-  color: #ff6b35;
+  color: var(--ym-brand);
 }
 
 /* 购物车内容区域 */
@@ -439,7 +439,7 @@ onShow(() => {
   align-items: center;
   height: 80rpx;
   padding: 0 20rpx;
-  border-bottom: 1rpx solid #f5f5f5;
+  border-bottom: 1rpx solid var(--ym-line);
 }
 
 .shop-selector {
@@ -449,7 +449,7 @@ onShow(() => {
 .shop-name {
   font-size: 30rpx;
   font-weight: bold;
-  color: #333;
+  color: var(--ym-ink);
 }
 
 .cart-item {
@@ -487,15 +487,15 @@ onShow(() => {
   width: 36rpx;
   height: 36rpx;
   border-radius: 50%;
-  border: 2rpx solid #ddd;
+  border: 2rpx solid var(--ym-line-strong);
   display: flex;
   justify-content: center;
   align-items: center;
 }
 
 .selector.selected {
-  background-color: #ff6b35;
-  border-color: #ff6b35;
+  background-color: var(--ym-brand);
+  border-color: var(--ym-brand);
 }
 
 .checkmark {
@@ -531,7 +531,7 @@ onShow(() => {
 
 .item-spec {
   font-size: 24rpx;
-  color: #999;
+  color: var(--ym-muted);
   margin-bottom: 20rpx;
 }
 
@@ -544,7 +544,7 @@ onShow(() => {
 .item-price {
   font-size: 32rpx;
   font-weight: bold;
-  color: #ff6b35;
+  color: var(--ym-price);
 }
 
 .quantity-controls {
@@ -558,7 +558,7 @@ onShow(() => {
   display: flex;
   justify-content: center;
   align-items: center;
-  background-color: #f5f5f5;
+  background-color: var(--ym-paper);
   border-radius: 5rpx;
 }
 
@@ -568,7 +568,7 @@ onShow(() => {
 }
 
 .item-delete {
-  color: #ff6b35;
+  color: var(--ym-price);
   font-size: 28rpx;
 }
 
@@ -583,8 +583,8 @@ onShow(() => {
   justify-content: space-between;
   padding: 0 20rpx;
   /* padding-bottom: 100rpx; */
-  background-color: antiquewhite;
-  border-top: 1px solid #eee;
+  background-color: var(--ym-surface);
+  border-top: 1px solid var(--ym-line);
   z-index: 999;
 }
 
@@ -611,7 +611,7 @@ onShow(() => {
 
 .delete-text {
   font-size: 28rpx;
-  color: #ff6b35;
+  color: var(--ym-price);
 }
 
 .footer-right {
@@ -626,20 +626,20 @@ onShow(() => {
 
 .total-text {
   font-size: 26rpx;
-  color: #999;
+  color: var(--ym-muted);
 }
 
 .total-price {
   display: block;
   font-size: 36rpx;
   font-weight: bold;
-  color: #ff6b35;
+  color: var(--ym-price);
 }
 
 .checkout-btn {
   width: 200rpx;
   height: 70rpx;
-  background-color: #ff6b35;
+  background-color: var(--ym-brand);
   border-radius: 35rpx;
   display: flex;
   justify-content: center;
@@ -657,7 +657,7 @@ onShow(() => {
 
 .empty-text {
   font-size: 30rpx;
-  color: #999;
+  color: var(--ym-muted);
 }
 </style>
 
@@ -852,7 +852,7 @@ onShow(() => {
 .item-image-placeholder {
   width: 100%;
   height: 100%;
-  background: #e6ebe8;
+  background: var(--ym-image-placeholder);
 }
 
 .item-info {
@@ -958,7 +958,7 @@ onShow(() => {
 
 .total-price {
   color: var(--ym-price);
-  font-size: 32rpx;
+  font-size: 36rpx;
 }
 
 .checkout-btn {

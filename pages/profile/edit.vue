@@ -383,7 +383,7 @@ onLoad(loadProfile)
   border-radius: 8rpx;
   color: var(--ym-brand);
   background: var(--ym-brand-soft);
-  font-size: 19rpx;
+  font-size: 20rpx;
 }
 
 .save-section {
@@ -406,6 +406,6 @@ onLoad(loadProfile)
 
 .save-btn[disabled] {
   color: rgba(255,255,255,.82);
-  background: #729487;
+  background: var(--ym-brand-disabled);
 }
 </style>

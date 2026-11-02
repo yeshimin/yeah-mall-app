@@ -272,7 +272,7 @@ onUnmounted(() => {
 	.primary-category {
 		width: 20%;
 		height: calc(100% - var(--status-bar-height));
-		background-color: #f5f5f5;
+		background-color: var(--ym-paper);
 	}
 	
 	.primary-item {
@@ -281,14 +281,14 @@ onUnmounted(() => {
 		align-items: center;
 		justify-content: center;
 		font-size: 30rpx;
-		border-bottom: 1rpx solid #eee;
+		border-bottom: 1rpx solid var(--ym-line);
 	}
 	
 	.primary-item.active {
 		background-color: #fff;
-		color: #ff0000;
+		color: var(--ym-brand);
 		font-weight: bold;
-		border-left: 8rpx solid #ff0000;
+		border-left: 8rpx solid var(--ym-brand);
 	}
 	
 	.secondary-container {
@@ -302,7 +302,7 @@ onUnmounted(() => {
 	.secondary-tabs-wrapper {
 		/* height: 80rpx; */
 		width: 100%;
-		border-bottom: 1rpx solid #eee;
+		border-bottom: 1rpx solid var(--ym-line);
 	}
 	
 	.secondary-tabs {
@@ -332,7 +332,7 @@ onUnmounted(() => {
 	}
 	
 	.secondary-tab.active {
-		color: #ff0000;
+		color: var(--ym-brand);
 		font-weight: bold;
 	}
 	
@@ -344,7 +344,7 @@ onUnmounted(() => {
 		transform: translateX(-50%);
 		width: 50rpx;
 		height: 6rpx;
-		background-color: #ff0000;
+		background-color: var(--ym-brand);
 		border-radius: 3rpx;
 	}
 	
@@ -369,9 +369,9 @@ onUnmounted(() => {
 		font-size: 32rpx;
 		font-weight: bold;
 		padding: 20rpx;
-		background-color: #f8f8f8;
-		border-bottom: 1rpx solid #eee;
-		color: #333;
+		background-color: var(--ym-surface-subtle);
+		border-bottom: 1rpx solid var(--ym-line);
+		color: var(--ym-ink);
 	}
 	
 	.tertiary-grid {
@@ -397,7 +397,7 @@ onUnmounted(() => {
 	
 	.tertiary-name {
 		font-size: 22rpx;
-		color: #666;
+		color: var(--ym-muted);
 	}
 </style>
 

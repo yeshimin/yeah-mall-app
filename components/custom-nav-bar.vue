@@ -379,8 +379,9 @@ onUnmounted(() => {
   box-sizing: border-box;
   overflow: hidden;
   color: var(--ym-ink, #17251f);
-  font-size: 22rpx;
-  font-weight: 800;
+  font-family: var(--ym-font-display);
+  font-size: 26rpx;
+  font-weight: 700;
   letter-spacing: 1rpx;
   line-height: 1.02;
   white-space: nowrap;
@@ -473,8 +474,8 @@ onUnmounted(() => {
 }
 
 .title {
-  font-size: 32rpx;
-  font-weight: bold;
+  font-size: 34rpx;
+  font-weight: 700;
   color: var(--ym-ink, #17251f);
 }
 

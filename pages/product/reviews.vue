@@ -26,7 +26,7 @@
 					<text class="nickname">{{ item.userName || '匿名用户' }}</text>
 					<text class="time">{{ formatDate(item.createTime) }}</text>
 			</view>
-				<view class="stars"><text v-for="n in 5" :key="n" class="star-icon" :class="{ active: n <= item.rate }">★</text></view>
+				<RatingStars class="stars" :value="Number(item.rate || 0)" :size="24" :gap="4" />
 				
 				<view class="review-content">{{ item.content || '此用户没有填写评价。' }}</view>
 				
@@ -74,6 +74,7 @@ import { ref } from 'vue'
 import { onLoad, onReachBottom } from '@dcloudio/uni-app'
 import EmptyState from '@/components/empty-state.vue'
 import ListBoundary from '@/components/list-boundary.vue'
+import RatingStars from '@/components/rating-stars.vue'
 import { fetchProductReviews, fetchReviewSummary } from '@/utils/api.js'
 import { getStoragePreviewUrl } from '@/utils/config.js'
 
@@ -265,7 +266,7 @@ onReachBottom(loadMore)
 	.avatar {
 		width: 64rpx;
 		height: 64rpx;
-		border-radius: 50%;
+		border-radius: 12rpx;
 		margin-right: 20rpx;
 		background: var(--ym-brand-soft);
 	}
@@ -287,12 +288,12 @@ onReachBottom(loadMore)
 
 	.star-icon {
 		font-size: 24rpx;
-		color: #ddd;
+		color: var(--ym-line-strong);
 		margin-right: 4rpx;
 	}
 
 	.star-icon.active {
-		color: #ffca3e;
+		color: var(--ym-rating);
 	}
 
 	.time {
@@ -532,7 +533,7 @@ onReachBottom(loadMore)
 	}
 
 	.star-icon.active {
-		color: #c98b2e;
+		color: var(--ym-rating);
 	}
 
 	.review-content {

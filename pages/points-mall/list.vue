@@ -1,5 +1,11 @@
 <template>
   <view class="page">
+    <view class="orders-entry" @click="openOrders">
+      <AppIcon name="order" tone="brand" :size="34" />
+      <text>兑换记录</text>
+      <AppIcon name="chevron" tone="muted" :size="30" />
+    </view>
+
     <scroll-view scroll-x class="category-scroll" :show-scrollbar="false">
       <view class="category-row">
         <view class="category-chip" :class="{ active: !categoryId }" @click="selectCategory('')">全部</view>
@@ -18,34 +24,41 @@
       <text>{{ loadError }}</text>
       <text class="state-retry" @click="initializePage">重新加载</text>
     </view>
-    <view v-else-if="!products.length" class="state">当前分类暂无可兑换商品</view>
-    <view v-else class="grid">
-      <view v-for="item in products" :key="item.id" class="card" @click="openDetail(item.id)">
-        <image class="card-image" :src="imageUrl(item.mainImage)" mode="aspectFill" />
-        <view class="card-body">
-          <text class="card-name">{{ item.name }}</text>
-          <text class="card-subtitle">{{ item.subtitle || fulfillmentText(item.fulfillmentType) }}</text>
-          <view class="card-footer">
-            <text class="points">{{ displayNumber(item.minPointsPrice) }}<text>积分起</text></text>
-            <text v-if="item.stock != null" class="stock">库存 {{ item.stock }}</text>
+    <view v-else-if="!products.length" class="state empty-state">
+      <AppIcon name="box" tone="muted" :size="60" />
+      <text class="state-title">当前分类暂无可兑换商品</text>
+      <text class="state-copy">可以看看其他分类的积分好物</text>
+    </view>
+    <view v-else class="product-list">
+      <view v-for="item in products" :key="item.id" class="product-item" @click="openDetail(item.id)">
+        <image class="product-image" :src="imageUrl(item.mainImage)" mode="aspectFill" />
+        <view class="product-copy">
+          <text class="product-type">{{ productTypeText(item.productType) }}</text>
+          <text class="product-name">{{ item.name }}</text>
+          <view class="product-meta">
+            <text>{{ displayNumber(item.minPointsPrice) }} 积分起</text>
+            <text v-if="item.stock != null" class="meta-separator">·</text>
+            <text v-if="item.stock != null" :class="{ 'sold-out': Number(item.stock) <= 0 }">
+              {{ Number(item.stock) <= 0 ? '已售罄' : `库存 ${item.stock}` }}
+            </text>
           </view>
         </view>
+        <AppIcon name="chevron" tone="muted" :size="30" />
       </view>
     </view>
     <view v-if="loading && products.length" class="more-state">加载中...</view>
     <ListBoundary v-else-if="!hasMore && products.length" text="积分商品已全部展示" />
-
-    <view class="orders-entry" @click="openOrders">兑换记录</view>
   </view>
 </template>
 
 <script setup>
 import { ref } from 'vue'
 import { onLoad, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
+import AppIcon from '@/components/app-icon.vue'
 import ListBoundary from '@/components/list-boundary.vue'
 import { getStoragePreviewUrl } from '@/utils/config.js'
 import { fetchPointsMallCategories, fetchPointsMallProducts } from '@/utils/api.js'
-import { getPointsFulfillmentText } from '@/utils/pointsMall.js'
+import { getPointsProductTypeText } from '@/utils/pointsMall.js'
 
 const categories = ref([])
 const products = ref([])
@@ -58,7 +71,7 @@ const initialized = ref(false)
 const pageSize = 12
 
 function imageUrl(key) { return key ? getStoragePreviewUrl(key) : '/static/logo.png' }
-function fulfillmentText(value) { return getPointsFulfillmentText(value) || '积分兑换' }
+function productTypeText(value) { return getPointsProductTypeText(value) || '积分商品' }
 function displayNumber(value) { return value == null || value === '' ? '--' : value }
 
 async function loadBase() {
@@ -114,28 +127,47 @@ onPullDownRefresh(async () => {
 .page {
   min-height: 100vh;
   box-sizing: border-box;
-  padding: 24rpx 24rpx 152rpx;
+  padding: 16rpx 24rpx calc(56rpx + env(safe-area-inset-bottom));
   color: var(--ym-ink);
-  background: var(--ym-paper);
+  background: #fff;
+}
+
+.orders-entry {
+  display: grid;
+  min-height: 84rpx;
+  grid-template-columns: 48rpx minmax(0, 1fr) 40rpx;
+  align-items: center;
+  box-sizing: border-box;
+  margin-bottom: 20rpx;
+  padding: 0 4rpx 18rpx;
+  border-bottom: 1rpx solid var(--ym-line);
+  color: var(--ym-ink);
+}
+
+.orders-entry text {
+  font-size: 22rpx;
+  font-weight: 600;
 }
 
 .category-scroll {
-  margin-bottom: 22rpx;
+  margin-bottom: 24rpx;
   white-space: nowrap;
 }
 
 .category-row {
   display: inline-flex;
-  gap: 12rpx;
+  gap: 14rpx;
 }
 
 .category-chip {
-  min-height: 56rpx;
+  display: inline-flex;
+  min-height: 68rpx;
+  align-items: center;
   box-sizing: border-box;
-  padding: 12rpx 26rpx;
+  padding: 0 26rpx;
   color: var(--ym-muted);
   border: 0;
-  border-radius: var(--ym-radius-control);
+  border-radius: 999rpx;
   background: var(--ym-surface);
   font-size: 24rpx;
 }
@@ -146,75 +178,85 @@ onPullDownRefresh(async () => {
   font-weight: 700;
 }
 
-.grid {
+.product-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.product-item {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-height: 168rpx;
+  grid-template-columns: 136rpx minmax(0, 1fr) 40rpx;
+  align-items: center;
   gap: 18rpx;
+  box-sizing: border-box;
+  padding: 26rpx 32rpx;
+  border-bottom: 1rpx solid var(--ym-line);
+  background: #fff;
 }
 
-.card {
-  overflow: hidden;
-  border: 1rpx solid var(--ym-line);
-  border-radius: var(--ym-radius-card);
-  background: var(--ym-surface);
-}
-
-.card:active {
+.product-item:active {
   opacity: 0.82;
 }
 
-.card-image {
-  width: 100%;
-  height: 310rpx;
+.product-image {
+  width: 136rpx;
+  height: 116rpx;
+  border-radius: 12rpx;
+  background: var(--ym-paper);
 }
 
-.card-body {
-  padding: 20rpx;
+.product-copy {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 8rpx;
 }
 
-.card-name,
-.card-subtitle {
-  display: block;
+.product-name {
+  max-width: 100%;
   overflow: hidden;
+  color: var(--ym-ink);
+  font-size: 28rpx;
+  font-weight: 700;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.card-name {
-  color: var(--ym-ink);
-  font-size: 28rpx;
-  font-weight: 700;
+.product-type {
+  display: inline-flex;
+  min-height: 40rpx;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0 12rpx;
+  color: var(--ym-muted);
+  border: 1rpx solid var(--ym-line-strong);
+  border-radius: 8rpx;
+  background: var(--ym-surface-subtle);
+  font-size: 22rpx;
+  font-weight: 600;
 }
 
-.card-subtitle {
-  margin-top: 8rpx;
+.product-meta {
+  display: flex;
+  align-items: center;
+  gap: 7rpx;
   color: var(--ym-muted);
   font-size: 22rpx;
-}
-
-.card-footer {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 10rpx;
-  margin-top: 20rpx;
-}
-
-.points {
-  color: var(--ym-price);
-  font-size: 34rpx;
-  font-weight: 800;
-}
-
-.points text,
-.stock {
-  color: var(--ym-muted);
-  font-size: 20rpx;
   font-weight: 500;
 }
 
-.points text {
-  margin-left: 4rpx;
+.product-meta text:first-child {
+  color: var(--ym-muted);
+}
+
+.product-meta .meta-separator {
+  color: var(--ym-muted);
+  opacity: .65;
+}
+
+.product-meta .sold-out {
   color: var(--ym-price);
 }
 
@@ -232,17 +274,23 @@ onPullDownRefresh(async () => {
 
 .state-retry { display: block; margin-top: 18rpx; color: var(--ym-brand); }
 
-.orders-entry {
-  position: fixed;
-  right: 24rpx;
-  bottom: calc(28rpx + env(safe-area-inset-bottom));
-  z-index: 10;
-  padding: 18rpx 28rpx;
-  color: #fff;
-  border-radius: var(--ym-radius-control);
-  background: var(--ym-brand);
-  box-shadow: none;
-  font-size: 24rpx;
+.empty-state {
+  display: flex;
+  min-height: 560rpx;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.state-title {
+  color: var(--ym-ink-secondary);
+  font-size: 25rpx;
   font-weight: 600;
+}
+
+.state-copy {
+  color: var(--ym-muted);
+  font-size: 21rpx;
 }
 </style>

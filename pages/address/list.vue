@@ -207,7 +207,7 @@ onShow(() => {
 	}
 
 	.address-list {
-		background-color: #f8f8f8;
+		background-color: var(--ym-paper);
 		min-height: 100vh;
 		padding-bottom: 200rpx;
 	}
@@ -231,7 +231,7 @@ onShow(() => {
 	}
 
 	.loading-text {
-		color: #999;
+		color: var(--ym-muted);
 		font-size: 28rpx;
 	}
 
@@ -261,7 +261,7 @@ onShow(() => {
 
 	.empty-text {
 		font-size: 32rpx;
-		color: #999;
+		color: var(--ym-muted);
 		margin-bottom: 40rpx;
 	}
 
@@ -273,17 +273,17 @@ onShow(() => {
 		width: 280rpx;
 		height: 70rpx;
 		line-height: 70rpx;
-		background-color: #ff4757;
+		background-color: var(--ym-brand);
 		color: #fff;
 		border-radius: 35rpx;
 		font-size: 30rpx;
 		border: none;
-		box-shadow: 0 4rpx 12rpx rgba(255, 71, 87, 0.3);
+		box-shadow: none;
 	}
 
 	.add-address-btn:active {
 		transform: scale(0.98);
-		background-color: #ff3747;
+		background-color: var(--ym-brand-strong);
 	}
 
 	/* 地址项 */
@@ -298,7 +298,7 @@ onShow(() => {
 
 	.address-info {
 		padding-bottom: 20rpx;
-		border-bottom: 1rpx solid #f5f5f5;
+		border-bottom: 1rpx solid var(--ym-line);
 		margin-bottom: 20rpx;
 	}
 
@@ -311,18 +311,18 @@ onShow(() => {
 	.name {
 		font-size: 30rpx;
 		font-weight: bold;
-		color: #333;
+		color: var(--ym-ink);
 		margin-right: 20rpx;
 	}
 
 	.phone {
 		font-size: 28rpx;
-		color: #666;
+		color: var(--ym-muted);
 		margin-right: 20rpx;
 	}
 
 	.default-tag {
-		background-color: #ff4757;
+		background-color: var(--ym-brand);
 		color: #fff;
 		font-size: 20rpx;
 		padding: 4rpx 12rpx;
@@ -331,7 +331,7 @@ onShow(() => {
 
 	.address-detail {
 		font-size: 26rpx;
-		color: #666;
+		color: var(--ym-muted);
 		line-height: 1.4;
 	}
 
@@ -345,7 +345,7 @@ onShow(() => {
 	.action-btn {
 		display: flex;
 		align-items: center;
-		color: #666;
+		color: var(--ym-muted);
 		font-size: 24rpx;
 	}
 
@@ -354,15 +354,15 @@ onShow(() => {
 	}
 
 	.edit-btn {
-		color: #333;
+		color: var(--ym-ink);
 	}
 
 	.default-btn {
-		color: #3cc51f;
+		color: var(--ym-brand);
 	}
 
 	.delete-btn {
-		color: #ff4757;
+		color: var(--ym-price);
 	}
 
 	/* 底部添加按钮 */
@@ -377,7 +377,7 @@ onShow(() => {
 		align-items: center;
 		justify-content: center;
 		box-shadow: 0 -2rpx 10rpx rgba(0, 0, 0, 0.05);
-		color: #ff4757;
+		color: var(--ym-brand);
 		font-size: 28rpx;
 	}
 

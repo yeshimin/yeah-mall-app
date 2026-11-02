@@ -1,51 +1,96 @@
 <template>
-	<view class="container">
-		<view class="coupon-list">
-			<view v-if="loading" class="empty-state"><text class="empty-text">优惠券加载中...</text></view>
-			<view v-else-if="loadError" class="empty-state">
-				<text class="empty-text">{{ loadError }}</text>
-				<text v-if="previewItems.length" class="state-retry" @click="fetchAvailableCoupons">重新加载</text>
-			</view>
-			<view class="coupon-item" v-for="coupon in availableCoupons" :key="coupon.id" @click="selectCoupon(coupon)">
-				<view class="coupon-left">
-					<text class="coupon-amount">{{ formatCouponValue(coupon) }}</text>
-					<text class="coupon-condition" v-if="coupon.minAmount > 0">满{{ coupon.minAmount }}元可用</text>
-					<text class="coupon-condition" v-else>无门槛</text>
-				</view>
-				<view class="coupon-right">
-					<text class="coupon-name">{{ coupon.name }}</text>
-					<text class="coupon-time">有效期至: {{ formatDate(coupon.endTime) }}</text>
-					<view class="coupon-range">
-						<text class="range-text" v-if="coupon.useRange === 1">指定店铺</text>
-						<text class="range-text" v-else-if="coupon.useRange === 2">指定商品</text>
-						<text class="range-text" v-else-if="coupon.useRange === 3">指定分类</text>
-					</view>
-				</view>
-			</view>
-			
-			<view class="empty-state" v-if="availableCoupons.length === 0 && !loading && !loadError">
-				<text class="empty-text">暂无可用优惠券</text>
-			</view>
-		</view>
-		
-		<view class="bottom-tip">
-			<text>点击优惠券即可使用</text>
-		</view>
-	</view>
+  <view class="page">
+    <view class="order-context">
+      <view>
+        <AppIcon name="store" tone="brand" :size="34" />
+        <text>{{ currentShopName }}</text>
+      </view>
+      <text>{{ loading ? '正在加载' : `${availableCoupons.length} 张可用` }}</text>
+    </view>
+
+    <view class="coupon-content">
+      <view class="none-option" :class="{ active: !selectedCouponId }" @click="selectNone">
+        <view>
+          <text>不使用优惠券</text>
+          <text>按当前订单金额结算</text>
+        </view>
+        <view class="select-radio">
+          <AppIcon v-if="!selectedCouponId" name="check" tone="white" :size="24" />
+        </view>
+      </view>
+
+      <view v-if="loading" class="page-state">优惠券加载中...</view>
+      <EmptyState
+        v-else-if="loadError"
+        icon="ticket"
+        title="优惠券加载失败"
+        :description="loadError"
+        :action-text="previewItems.length ? '重新加载' : ''"
+        compact
+        @action="fetchAvailableCoupons"
+      />
+      <EmptyState
+        v-else-if="availableCoupons.length === 0"
+        icon="ticket"
+        title="暂无可用优惠券"
+        description="当前订单没有满足使用条件的优惠券"
+        compact
+      />
+
+      <view v-else class="coupon-list">
+        <view
+          v-for="coupon in availableCoupons"
+          :key="coupon.id"
+          class="coupon-card"
+          :class="{ active: selectedCouponId === String(coupon.id) }"
+          @click="selectCoupon(coupon)"
+        >
+          <view class="coupon-value">
+            <text>{{ formatCouponValue(coupon) }}</text>
+            <text>{{ formatCouponCondition(coupon) }}</text>
+          </view>
+          <view class="coupon-copy">
+            <text class="coupon-name">{{ coupon.name }}</text>
+            <view class="coupon-meta">
+              <text class="coupon-range">{{ couponRangeText(coupon.useRange) }}</text>
+              <text class="coupon-shop">{{ coupon.shopName || currentShopName }}</text>
+            </view>
+            <text class="coupon-time">{{ formatDate(coupon.endTime) }} 到期</text>
+          </view>
+          <view class="select-radio">
+            <AppIcon v-if="selectedCouponId === String(coupon.id)" name="check" tone="white" :size="24" />
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view class="bottom-action">
+      <button @click="confirmSelection">{{ selectedCouponId ? '确认使用' : '不使用优惠券' }}</button>
+    </view>
+  </view>
 </template>
 
 <script setup>
-import { getCurrentInstance, ref } from 'vue'
+import { ref } from 'vue'
 import { onLoad, onUnload } from '@dcloudio/uni-app'
+import AppIcon from '@/components/app-icon.vue'
+import EmptyState from '@/components/empty-state.vue'
 import { BASE_API } from '@/utils/config.js'
 import { getToken } from '@/utils/auth.js'
 
-const instance = getCurrentInstance()
 const availableCoupons = ref([])
+const selectedCouponId = ref('')
+const currentShopName = ref('当前订单店铺')
 const loading = ref(true)
 const loadError = ref('')
 const previewItems = ref([])
 const previewScene = ref('')
+
+function request(options) {
+  return new Promise((resolve, reject) => {
+    uni.request({ ...options, success: resolve, fail: reject })
+  })
+}
 
 function buildRequestItems(items) {
   return (Array.isArray(items) ? items : [])
@@ -56,251 +101,219 @@ function buildRequestItems(items) {
     .filter((item) => item.skuId && Number.isFinite(item.quantity) && item.quantity > 0)
 }
 
-function fetchAvailableCoupons() {
+async function fetchAvailableCoupons() {
   if (previewItems.value.length === 0) {
     loading.value = false
     loadError.value = '订单商品信息缺失'
-    uni.showToast({ title: '订单商品信息缺失', icon: 'none' })
     return
   }
 
   loading.value = true
   loadError.value = ''
-  uni.showLoading({ title: '加载中...' })
-  uni.request({
-    url: `${BASE_API}/app/coupon/${previewScene.value === 'groupBuy' ? 'availableGroupBuyList' : 'availableList'}`,
-    method: 'POST',
-    header: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${getToken()}`
-    },
-    data: {
-      items: previewItems.value
-    },
-    success: (res) => {
-      if (res.statusCode === 200 && res.data.code === 0) {
-        availableCoupons.value = res.data.data || []
-      } else {
-        loadError.value = (res.data && res.data.message) || '优惠券加载失败'
-        uni.showToast({ title: '获取优惠券失败', icon: 'none' })
-      }
-    },
-    fail: () => {
-      loadError.value = '网络错误，请稍后重试'
-      uni.showToast({ title: '网络错误', icon: 'none' })
-    },
-    complete: () => {
-      loading.value = false
-      uni.hideLoading()
+  try {
+    const res = await request({
+      url: `${BASE_API}/app/coupon/${previewScene.value === 'groupBuy' ? 'availableGroupBuyList' : 'availableList'}`,
+      method: 'POST',
+      header: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${getToken()}`
+      },
+      data: { items: previewItems.value }
+    })
+    if (res.statusCode !== 200 || res.data.code !== 0) {
+      throw new Error((res.data && res.data.message) || '优惠券加载失败')
     }
-  })
+
+    availableCoupons.value = (res.data.data || []).map((coupon) => ({
+      ...coupon,
+      id: String(coupon.id)
+    }))
+    if (availableCoupons.value.length && availableCoupons.value[0].shopName) {
+      currentShopName.value = availableCoupons.value[0].shopName
+    }
+    if (selectedCouponId.value
+        && !availableCoupons.value.some((coupon) => String(coupon.id) === selectedCouponId.value)) {
+      selectedCouponId.value = ''
+    }
+  } catch (error) {
+    loadError.value = error?.message || '网络错误，请稍后重试'
+  } finally {
+    loading.value = false
+  }
+}
+
+function selectNone() {
+  selectedCouponId.value = ''
 }
 
 function selectCoupon(coupon) {
-  uni.setStorageSync('selectedCoupon', coupon)
+  selectedCouponId.value = String(coupon.id)
+}
+
+function confirmSelection() {
+  const coupon = availableCoupons.value.find((item) => String(item.id) === selectedCouponId.value)
+  if (coupon) {
+    uni.setStorageSync('selectedCoupon', coupon)
+    uni.removeStorageSync('couponSelectionCleared')
+  } else {
+    uni.removeStorageSync('selectedCoupon')
+    uni.setStorageSync('couponSelectionCleared', true)
+  }
   uni.navigateBack()
 }
 
-function formatCouponValue(coupon) {
-  if (coupon.type === 2 && coupon.discount) {
-    return `${(Number(coupon.discount) * 10).toFixed(1).replace(/\.0$/, '')}折`
-  }
-  return `¥${coupon.amount}`
+function formatAmount(value) {
+  const amount = Number(value || 0)
+  return Number.isFinite(amount) ? amount.toFixed(2).replace(/\.00$/, '') : '0'
 }
 
-function formatDate(dateStr) {
-  if (!dateStr) return ''
-  const date = new Date(dateStr)
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
+function formatCouponValue(coupon) {
+  if (String(coupon.type) === '2' && coupon.discount != null) {
+    return `${(Number(coupon.discount) * 10).toFixed(1).replace(/\.0$/, '')}折`
+  }
+  return `¥${formatAmount(coupon.amount)}`
+}
+
+function formatCouponCondition(coupon) {
+  return Number(coupon.minAmount || 0) > 0 ? `满 ¥${formatAmount(coupon.minAmount)} 可用` : '无门槛'
+}
+
+function couponRangeText(useRange) {
+  if (String(useRange) === '2') return '指定商品'
+  if (String(useRange) === '3') return '指定分类'
+  return '店铺通用'
+}
+
+function formatDate(value) {
+  if (!value) return '--'
+  const text = String(value).replace('T', ' ')
+  return text.length >= 10 ? text.slice(0, 10) : text
 }
 
 onLoad(() => {
-  const eventChannel = instance?.proxy?.getOpenerEventChannel?.()
-  eventChannel?.on('acceptPreviewItems', (data) => {
-    previewItems.value = buildRequestItems(data?.items)
-    if (previewItems.value.length > 0) {
-      fetchAvailableCoupons()
-    }
-  })
-
-  const storedItems = uni.getStorageSync('couponPreviewItems')
+  previewItems.value = buildRequestItems(uni.getStorageSync('couponPreviewItems'))
   previewScene.value = uni.getStorageSync('couponPreviewScene') || ''
-  previewItems.value = buildRequestItems(storedItems)
-  if (previewItems.value.length > 0) {
-    fetchAvailableCoupons()
-  } else {
-    loading.value = false
-    loadError.value = '订单商品信息缺失'
-  }
+  currentShopName.value = uni.getStorageSync('couponCurrentShopName') || '当前订单店铺'
+  const currentCoupon = uni.getStorageSync('couponCurrentSelection')
+  selectedCouponId.value = currentCoupon && currentCoupon.id != null ? String(currentCoupon.id) : ''
+  fetchAvailableCoupons()
 })
 
 onUnload(() => {
   uni.removeStorageSync('couponPreviewItems')
   uni.removeStorageSync('couponPreviewScene')
+  uni.removeStorageSync('couponCurrentShopName')
+  uni.removeStorageSync('couponCurrentSelection')
 })
 </script>
 
 <style scoped>
-	.container {
-		min-height: 100vh;
-		background-color: #f7f8fa;
-		padding-bottom: 60rpx;
-	}
-
-	.coupon-list {
-		padding: 20rpx;
-	}
-
-	.coupon-item {
-		display: flex;
-		background-color: #fff;
-		border-radius: 12rpx;
-		padding: 30rpx;
-		margin-bottom: 20rpx;
-	}
-
-	.coupon-left {
-		flex: 0 0 180rpx;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		padding-right: 30rpx;
-		border-right: 1rpx dashed #eee;
-	}
-
-	.coupon-amount {
-		font-size: 48rpx;
-		font-weight: bold;
-		color: #ff4757;
-		margin-bottom: 10rpx;
-	}
-
-	.coupon-condition {
-		font-size: 24rpx;
-		color: #999;
-	}
-
-	.coupon-right {
-		flex: 1;
-		padding-left: 30rpx;
-		display: flex;
-		flex-direction: column;
-		justify-content: space-between;
-	}
-
-	.coupon-name {
-		font-size: 28rpx;
-		font-weight: 500;
-		color: #333;
-		margin-bottom: 15rpx;
-	}
-
-	.coupon-time {
-		font-size: 24rpx;
-		color: #999;
-		margin-bottom: 10rpx;
-	}
-
-	.coupon-range {
-		display: flex;
-		align-items: center;
-	}
-
-	.range-text {
-		font-size: 20rpx;
-		color: #4CAF50;
-		background-color: #f0f9ff;
-		padding: 4rpx 12rpx;
-		border-radius: 12rpx;
-	}
-
-	.empty-state {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		padding: 100rpx 0;
-	}
-
-	.empty-text {
-		font-size: 28rpx;
-		color: #999;
-	}
-
-	.bottom-tip {
-		position: fixed;
-		bottom: 0;
-		left: 0;
-		right: 0;
-		height: 60rpx;
-		background-color: #fff;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		border-top: 1rpx solid #f5f5f5;
-	}
-
-	.bottom-tip text {
-		font-size: 24rpx;
-		color: #666;
-	}
-</style>
-
-<style scoped>
-.container {
+.page {
   min-height: 100vh;
   box-sizing: border-box;
-  padding-bottom: calc(84rpx + env(safe-area-inset-bottom));
+  padding-bottom: 0;
+  color: var(--ym-ink);
   background: var(--ym-paper);
 }
 
-.coupon-list {
-  padding: 20rpx 24rpx;
+.order-context {
+  display: flex;
+  min-height: 96rpx;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  padding: 0 32rpx;
+  border-bottom: 16rpx solid var(--ym-paper);
+  background: var(--ym-surface);
 }
 
-.coupon-item {
+.order-context > view { display: flex; min-width: 0; align-items: center; gap: 16rpx; }
+.order-context > view text { overflow: hidden; font-size: 25rpx; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.order-context > text { flex: 0 0 auto; color: var(--ym-muted); font-size: 20rpx; }
+.coupon-content { padding: 20rpx 24rpx calc(164rpx + env(safe-area-inset-bottom)); }
+
+.none-option {
+  display: flex;
+  min-height: 116rpx;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  padding: 20rpx 28rpx;
+  border: 1rpx solid var(--ym-line);
+  border-radius: var(--ym-radius-card);
+  background: var(--ym-surface);
+}
+
+.none-option > view:first-child { display: flex; flex-direction: column; gap: 10rpx; }
+.none-option > view:first-child text:first-child { font-size: 26rpx; font-weight: 700; }
+.none-option > view:first-child text:last-child { color: var(--ym-muted); font-size: 20rpx; }
+.none-option.active { border-color: var(--ym-brand); background: #fbfdfb; }
+.coupon-list { display: flex; flex-direction: column; gap: 16rpx; margin-top: 16rpx; }
+
+.coupon-card {
+  display: grid;
+  min-height: 192rpx;
+  grid-template-columns: 172rpx minmax(0, 1fr) 40rpx;
+  align-items: center;
+  gap: 24rpx;
+  box-sizing: border-box;
+  padding: 26rpx 28rpx 26rpx 20rpx;
   border: 1rpx solid var(--ym-line);
   border-left: 8rpx solid var(--ym-price);
   border-radius: var(--ym-radius-card);
   background: var(--ym-surface);
 }
 
-.coupon-left {
-  flex-basis: 168rpx;
-  border-right-color: var(--ym-line);
+.coupon-card.active { border-color: var(--ym-brand); border-left-color: var(--ym-price); background: #fbfdfb; }
+.coupon-value { display: flex; height: 100%; min-width: 0; align-items: flex-start; justify-content: center; flex-direction: column; gap: 14rpx; padding-right: 20rpx; border-right: 1rpx dashed var(--ym-line); }
+.coupon-value text:first-child { color: var(--ym-price); font-size: 42rpx; font-weight: 700; }
+.coupon-value text:last-child { color: var(--ym-muted); font-size: 20rpx; white-space: nowrap; }
+.coupon-copy { display: flex; min-width: 0; flex-direction: column; gap: 14rpx; }
+.coupon-name { overflow: hidden; font-size: 26rpx; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.coupon-meta { display: flex; min-width: 0; align-items: center; gap: 14rpx; }
+.coupon-range { flex: 0 0 auto; padding: 6rpx 12rpx; color: var(--ym-brand); border-radius: 10rpx; background: var(--ym-brand-soft); font-size: 20rpx; }
+.coupon-shop { overflow: hidden; color: var(--ym-muted); font-size: 20rpx; text-overflow: ellipsis; white-space: nowrap; }
+.coupon-time { color: var(--ym-muted); font-size: 20rpx; }
+
+.select-radio {
+  display: flex;
+  width: 40rpx;
+  height: 40rpx;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: 1rpx solid var(--ym-line);
+  border-radius: 50%;
+  background: #fff;
 }
 
-.coupon-amount {
-  color: var(--ym-price);
+.active > .select-radio { border-color: var(--ym-brand); background: var(--ym-brand); }
+.page-state { padding: 96rpx 0; color: var(--ym-muted); font-size: 26rpx; text-align: center; }
+
+.bottom-action {
+  position: fixed;
+  z-index: 30;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 18rpx 24rpx calc(18rpx + env(safe-area-inset-bottom));
+  border-top: 1rpx solid var(--ym-line);
+  background: rgba(255, 255, 255, .98);
 }
 
-.coupon-name {
-  color: var(--ym-ink);
+.bottom-action button {
+  width: 100%;
+  height: 88rpx;
+  margin: 0;
+  padding: 0;
+  color: #fff;
+  border: 0;
+  border-radius: var(--ym-radius-control);
+  background: var(--ym-brand);
+  font-size: 25rpx;
+  font-weight: 700;
+  line-height: 88rpx;
 }
 
-.coupon-condition,
-.coupon-time,
-.bottom-tip text,
-.empty-text {
-  color: var(--ym-muted);
-}
-
-.range-text {
-  color: var(--ym-brand);
-  border-radius: 8rpx;
-  background: var(--ym-brand-soft);
-}
-
-.bottom-tip {
-  min-height: 72rpx;
-  height: auto;
-  padding-bottom: env(safe-area-inset-bottom);
-  border-top-color: var(--ym-line);
-}
-
-.state-retry { display: block; margin-top: 18rpx; color: var(--ym-brand); }
+.bottom-action button::after { border: 0; }
 </style>

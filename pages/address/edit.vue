@@ -432,7 +432,7 @@ onLoad(async (options = {}) => {
 	}
 
 	.address-edit {
-		background-color: #f8f8f8;
+		background-color: var(--ym-paper);
 		min-height: 100vh;
 	}
 
@@ -446,24 +446,24 @@ onLoad(async (options = {}) => {
 		display: flex;
 		align-items: flex-start;
 		padding: 20rpx;
-		border-bottom: 1rpx solid #f5f5f5;
+		border-bottom: 1rpx solid var(--ym-line);
 		transition: background-color 0.2s ease;
 	}
 
 	.form-item:active {
-		background-color: #f8f8f8;
+		background-color: var(--ym-surface-subtle);
 	}
 
 	.label {
 		width: 140rpx;
 		font-size: 28rpx;
-		color: #333;
+		color: var(--ym-ink);
 		display: flex;
 		align-items: center;
 	}
 	
 	.required {
-		color: #ff4757;
+		color: var(--ym-price);
 		margin-right: 5rpx;
 		font-size: 32rpx;
 	}
@@ -471,16 +471,16 @@ onLoad(async (options = {}) => {
 	.input {
 		flex: 1;
 		font-size: 28rpx;
-		color: #333;
+		color: var(--ym-ink);
 		padding: 15rpx;
 		border: 1rpx solid #e5e5e5;
 		border-radius: 8rpx;
-		background-color: #fafafa;
+		background-color: var(--ym-surface-subtle);
 		transition: all 0.2s ease;
 	}
 
 	.input:focus {
-		border-color: #ff4757;
+		border-color: var(--ym-brand);
 		background-color: #fff;
 		outline: none;
 	}
@@ -488,24 +488,24 @@ onLoad(async (options = {}) => {
 	.textarea {
 		flex: 1;
 		font-size: 28rpx;
-		color: #333;
+		color: var(--ym-ink);
 		padding: 15rpx;
 		height: 150rpx;
 		resize: none;
 		border: 1rpx solid #e5e5e5;
 		border-radius: 8rpx;
-		background-color: #fafafa;
+		background-color: var(--ym-surface-subtle);
 		transition: all 0.2s ease;
 	}
 
 	.textarea:focus {
-		border-color: #ff4757;
+		border-color: var(--ym-brand);
 		background-color: #fff;
 		outline: none;
 	}
 
 	.placeholder {
-		color: #999;
+		color: var(--ym-muted);
 		font-size: 28rpx;
 	}
 
@@ -518,12 +518,12 @@ onLoad(async (options = {}) => {
 
 	.region-text {
 		font-size: 28rpx;
-		color: #333;
+		color: var(--ym-ink);
 	}
 
 	.arrow-icon {
 		font-size: 24rpx;
-		color: #999;
+		color: var(--ym-muted);
 	}
 
 	.default-item {
@@ -553,17 +553,17 @@ onLoad(async (options = {}) => {
 		align-items: center;
 		height: 80rpx;
 		padding: 0 30rpx;
-		border-bottom: 1rpx solid #f5f5f5;
+		border-bottom: 1rpx solid var(--ym-line);
 	}
 	
 	.picker-header .cancel-btn {
 		font-size: 32rpx;
-		color: #666;
+		color: var(--ym-muted);
 	}
 	
 	.picker-header .confirm-btn {
 		font-size: 32rpx;
-		color: #ff4757;
+		color: var(--ym-brand);
 		font-weight: bold;
 	}
 	
@@ -586,7 +586,7 @@ onLoad(async (options = {}) => {
 		left: 0;
 		right: 0;
 		bottom: 0;
-		background-color: rgba(0, 0, 0, 0.5);
+		background-color: var(--ym-mask);
 		z-index: 999;
 	}
 	
@@ -609,17 +609,17 @@ onLoad(async (options = {}) => {
 		width: 90%;
 		height: 70rpx;
 		line-height: 70rpx;
-		background-color: #ff4757;
+		background-color: var(--ym-brand);
 		color: #fff;
 		border-radius: 35rpx;
 		font-size: 30rpx;
 		border: none;
-		box-shadow: 0 4rpx 12rpx rgba(255, 71, 87, 0.3);
+		box-shadow: none;
 	}
 	
 	.save-btn:active {
 		transform: scale(0.98);
-		background-color: #ff3747;
+		background-color: var(--ym-brand-strong);
 	}
 </style>
 

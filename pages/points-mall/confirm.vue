@@ -7,11 +7,14 @@
     </view>
     <template v-else>
     <view v-if="product.fulfillmentType === POINTS_FULFILLMENT_TYPE.LOGISTICS" class="address-card" @click="chooseAddress">
-      <template v-if="address.id">
-        <view class="address-head"><text>{{ address.name }}</text><text>{{ address.contact }}</text></view>
-        <text class="address-detail">{{ address.fullAddress }}</text>
-      </template>
-      <text v-else class="address-empty">请选择收货地址</text>
+      <view class="address-icon"><AppIcon name="location" tone="brand" :size="36" /></view>
+      <view class="address-copy">
+        <template v-if="address.id">
+          <view class="address-head"><text>{{ address.name }}</text><text>{{ address.contact }}</text></view>
+          <text class="address-detail">{{ address.fullAddress }}</text>
+        </template>
+        <text v-else class="address-empty">请选择收货地址</text>
+      </view>
       <AppIcon class="arrow" name="chevron" tone="muted" :size="40" />
     </view>
 
@@ -20,7 +23,10 @@
       <view class="product-copy">
         <text class="name">{{ product.name }}</text>
         <text class="sku">{{ sku.name }}</text>
-        <text class="points">{{ sku.pointsPrice }} 积分 × {{ quantity }}</text>
+        <view class="product-price-row">
+          <text class="points">{{ sku.pointsPrice }} 积分</text>
+          <text class="quantity">×{{ quantity }}</text>
+        </view>
       </view>
     </view>
 
@@ -35,11 +41,10 @@
       <text>兑换须知</text>
       <text>积分兑换成功后将生成独立的积分订单。</text>
       <text v-if="product.fulfillmentType === POINTS_FULFILLMENT_TYPE.AUTO_COUPON">优惠券会自动发放，兑换成功后不可取消。</text>
-      <text v-else>待履约前可以取消订单，积分和库存会自动退回。</text>
+      <text v-else>订单处于待履约状态时可以取消，积分和库存会自动退回。</text>
     </view>
 
     <view class="bottom-bar">
-      <view><text>应付</text><text>{{ totalPoints }} 积分</text></view>
       <button :loading="submitting" :disabled="submitting || balance < totalPoints" @click="submitExchange">
         {{ balance < totalPoints ? '积分不足' : '确认兑换' }}
       </button>
@@ -171,23 +176,40 @@ onShow(() => {
 }
 
 .address-card {
-  position: relative;
+  display: grid;
+  grid-template-columns: 68rpx minmax(0, 1fr) 40rpx;
+  align-items: center;
+  gap: 18rpx;
+}
+
+.address-icon {
+  display: flex;
+  width: 68rpx;
+  height: 68rpx;
+  align-items: center;
+  justify-content: center;
+  border-radius: 18rpx;
+  background: var(--ym-brand-soft);
+}
+
+.address-copy {
+  min-width: 0;
 }
 
 .address-head {
   display: flex;
   gap: 22rpx;
   color: var(--ym-ink);
-  font-size: 29rpx;
+  font-size: 22rpx;
   font-weight: 700;
 }
 
 .address-detail {
   display: block;
   margin-top: 12rpx;
-  padding-right: 36rpx;
+  padding-right: 0;
   color: var(--ym-muted);
-  font-size: 25rpx;
+  font-size: 20rpx;
   line-height: 1.55;
 }
 
@@ -197,12 +219,8 @@ onShow(() => {
 }
 
 .arrow {
-  position: absolute;
-  top: 50%;
-  right: 24rpx;
+  justify-self: end;
   color: var(--ym-muted);
-  font-size: 42rpx;
-  transform: translateY(-50%);
 }
 
 .order-card {
@@ -211,9 +229,9 @@ onShow(() => {
 }
 
 .image {
-  width: 170rpx;
-  height: 170rpx;
-  flex: 0 0 170rpx;
+  width: 172rpx;
+  height: 172rpx;
+  flex: 0 0 172rpx;
   border-radius: var(--ym-radius-control);
 }
 
@@ -226,29 +244,42 @@ onShow(() => {
 
 .name {
   color: var(--ym-ink);
-  font-size: 29rpx;
+  font-size: 28rpx;
   font-weight: 700;
 }
 
 .sku {
   margin-top: 12rpx;
   color: var(--ym-muted);
-  font-size: 23rpx;
+  font-size: 20rpx;
 }
 
 .points {
-  margin-top: auto;
   color: var(--ym-price);
-  font-size: 30rpx;
-  font-weight: 800;
+  font-size: 42rpx;
+  font-weight: 700;
+}
+
+.product-price-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20rpx;
+  margin-top: auto;
+}
+
+.quantity {
+  color: var(--ym-muted);
+  font-size: 20rpx;
 }
 
 .summary-card view {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   padding: 14rpx 0;
   color: var(--ym-muted);
-  font-size: 25rpx;
+  font-size: 20rpx;
 }
 
 .summary-card view text:last-child {
@@ -258,15 +289,27 @@ onShow(() => {
 .summary-card .remaining {
   margin-top: 12rpx;
   padding-top: 24rpx;
+  padding-bottom: 0;
   color: var(--ym-ink);
   border-top: 1rpx solid var(--ym-line);
-  font-size: 29rpx;
-  font-weight: 700;
+  font-size: 20rpx;
+  font-weight: 400;
+}
+
+.summary-card .remaining text:first-child {
+  color: var(--ym-ink);
+  font-size: 20rpx;
+  font-weight: 400;
 }
 
 .points-cost,
 .summary-card .remaining text:last-child {
   color: var(--ym-price) !important;
+}
+
+.summary-card .remaining text:last-child {
+  font-size: 42rpx;
+  font-weight: 700;
 }
 
 .notice {
@@ -275,13 +318,13 @@ onShow(() => {
   gap: 12rpx;
   color: var(--ym-muted);
   background: var(--ym-surface-subtle);
-  font-size: 23rpx;
+  font-size: 20rpx;
   line-height: 1.55;
 }
 
 .notice text:first-child {
   color: var(--ym-ink);
-  font-size: 27rpx;
+  font-size: 24rpx;
   font-weight: 700;
 }
 
@@ -291,31 +334,13 @@ onShow(() => {
   bottom: 0;
   left: 0;
   z-index: 20;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   padding: 18rpx 24rpx calc(18rpx + env(safe-area-inset-bottom));
   border-top: 1rpx solid var(--ym-line);
   background: rgba(255, 255, 255, 0.97);
 }
 
-.bottom-bar view text {
-  display: block;
-}
-
-.bottom-bar view text:first-child {
-  color: var(--ym-muted);
-  font-size: 21rpx;
-}
-
-.bottom-bar view text:last-child {
-  color: var(--ym-price);
-  font-size: 34rpx;
-  font-weight: 800;
-}
-
 .bottom-bar button {
-  width: 270rpx;
+  width: 100%;
   height: 88rpx;
   margin: 0;
   color: #fff;
@@ -326,7 +351,7 @@ onShow(() => {
 }
 
 .bottom-bar button[disabled] {
-  background: #a9b4ae;
+  background: var(--ym-disabled);
   opacity: 1;
 }
 </style>

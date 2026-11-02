@@ -72,13 +72,15 @@
 		{
 			"path": "pages/points-mall/orders",
 			"style": {
-				"navigationBarTitleText": "兑换记录"
+				"navigationBarTitleText": "兑换记录",
+				"navigationStyle": "custom"
 			}
 		},
 		{
 			"path": "pages/points-mall/order-detail",
 			"style": {
-				"navigationBarTitleText": "积分订单详情"
+				"navigationBarTitleText": "积分订单详情",
+				"navigationStyle": "custom"
 			}
 		},
 		{
@@ -235,13 +237,17 @@
 		{
 			"path": "pages/seckill/list",
 			"style": {
-				"navigationBarTitleText": "秒杀活动"
+				"navigationBarTitleText": "秒杀活动",
+				"enablePullDownRefresh": true,
+				"backgroundTextStyle": "dark"
 			}
 		},
 		{
 			"path": "pages/seckill/product-list",
 			"style": {
-				"navigationBarTitleText": "秒杀商品"
+				"navigationBarTitleText": "秒杀商品",
+				"enablePullDownRefresh": true,
+				"backgroundTextStyle": "dark"
 			}
 		},
 		{

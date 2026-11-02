@@ -175,11 +175,11 @@ onShow(() => {
 .points-mall-entry { display: grid; width: calc(100% - 48rpx); height: 96rpx; grid-template-columns: 64rpx minmax(0, 1fr) 36rpx; align-items: center; gap: 18rpx; margin: 20rpx 24rpx; padding: 0 22rpx; box-sizing: border-box; border-radius: 20rpx; color: var(--ym-ink); background: var(--ym-brand-soft); }
 .points-mall-entry-icon { display: flex; width: 64rpx; height: 64rpx; align-items: center; justify-content: center; border-radius: 18rpx; background: var(--ym-brand); }
 .points-mall-entry-copy { display: flex; min-width: 0; flex-direction: column; gap: 6rpx; }
-.points-mall-entry-title { overflow: hidden; color: var(--ym-ink); font-size: 26rpx; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
-.points-mall-entry-desc { overflow: hidden; color: var(--ym-muted); font-size: 22rpx; white-space: nowrap; text-overflow: ellipsis; }
+.points-mall-entry-title { overflow: hidden; color: var(--ym-ink); font-size: 22rpx; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
+.points-mall-entry-desc { overflow: hidden; color: var(--ym-muted); font-size: 20rpx; white-space: nowrap; text-overflow: ellipsis; }
 .balance-card { padding: 36rpx 32rpx 26rpx; color: var(--ym-ink); background: var(--ym-surface); }
 .balance-label { display: block; color: var(--ym-muted); font-size: 26rpx; }
-.balance-value { display: block; margin: 10rpx 0 26rpx; color: var(--ym-brand); font-size: 60rpx; font-weight: 700; }
+.balance-value { display: block; margin: 10rpx 0 26rpx; color: var(--ym-brand); font-size: 68rpx; font-weight: 700; }
 .summary-row { display: flex; gap: 50rpx; }
 .summary-row view { display: flex; align-items: baseline; gap: 8rpx; color: var(--ym-muted); font-size: 24rpx; white-space: nowrap; }
 .summary-value { color: var(--ym-ink); font-size: 26rpx; font-weight: 700; }

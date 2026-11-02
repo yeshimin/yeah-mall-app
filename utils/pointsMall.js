@@ -28,6 +28,15 @@ export const POINTS_ORDER_STATUS_OPTIONS = [
   { value: POINTS_ORDER_STATUS.CANCELED, label: '已取消' },
 ]
 
+export function getPointsProductTypeText(value) {
+  const text = {
+    [POINTS_PRODUCT_TYPE.PHYSICAL]: '实物商品',
+    [POINTS_PRODUCT_TYPE.COUPON]: '优惠券',
+    [POINTS_PRODUCT_TYPE.BENEFIT]: '虚拟权益',
+  }
+  return text[value] || '-'
+}
+
 export function getPointsFulfillmentText(value) {
   const text = {
     [POINTS_FULFILLMENT_TYPE.LOGISTICS]: '物流配送',

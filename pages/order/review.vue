@@ -28,15 +28,13 @@
 
           <view class="review-rating-row">
             <text>商品评分</text>
-            <view class="review-stars">
-              <text
-                v-for="star in 5"
-                :key="star"
-                class="review-star"
-                :class="{ active: form.items[index].overallRating >= star }"
-                @click="setGoodsRate(index, star)"
-              >★</text>
-            </view>
+            <RatingStars
+              :value="form.items[index].overallRating"
+              :size="40"
+              :gap="4"
+              interactive
+              @change="setGoodsRate(index, $event)"
+            />
             <text class="review-rating-text">{{ getRatingText(form.items[index].overallRating) }}</text>
           </view>
 
@@ -79,15 +77,13 @@
           </view>
           <view v-for="rate in shopRatingItems" :key="rate.field" class="review-shop-rating-row">
             <text>{{ rate.label }}</text>
-            <view class="review-stars small">
-              <text
-                v-for="star in 5"
-                :key="star"
-                class="review-star"
-                :class="{ active: form[rate.field] >= star }"
-                @click="setRate(rate.field, star)"
-              >★</text>
-            </view>
+            <RatingStars
+              :value="form[rate.field]"
+              :size="40"
+              :gap="4"
+              interactive
+              @change="setRate(rate.field, $event)"
+            />
             <text>{{ form[rate.field] }}分</text>
           </view>
           <view class="review-anonymous-row" @click="toggleAnonymous">
@@ -114,6 +110,7 @@ import { reactive, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import AppIcon from '@/components/app-icon.vue'
 import EmptyState from '@/components/empty-state.vue'
+import RatingStars from '@/components/rating-stars.vue'
 import { fetchOrderDetail, submitReview, uploadImage } from '@/utils/api.js'
 import { getStoragePreviewUrl } from '@/utils/config.js'
 
@@ -370,7 +367,7 @@ onLoad((options = {}) => {
 <style scoped>
 	.evaluate-container {
 			min-height: 100vh;
-			background-color: #f5f5f5;
+			background-color: var(--ym-paper);
 			padding-bottom: 120rpx;
 		}
 
@@ -407,7 +404,7 @@ onLoad((options = {}) => {
 
 		.goods-name {
 			font-size: 28rpx;
-			color: #333;
+			color: var(--ym-ink);
 			margin-bottom: 10rpx;
 			overflow: hidden;
 			text-overflow: ellipsis;
@@ -416,7 +413,7 @@ onLoad((options = {}) => {
 
 		.goods-spec {
 			font-size: 24rpx;
-			color: #999;
+			color: var(--ym-muted);
 		}
 
 		.goods-reviews {
@@ -434,7 +431,7 @@ onLoad((options = {}) => {
 
 		.divider {
 			height: 1rpx;
-			background-color: #f5f5f5;
+			background-color: var(--ym-line);
 			margin: 20rpx 0;
 		}
 
@@ -449,12 +446,12 @@ onLoad((options = {}) => {
 		align-items: center;
 		margin-bottom: 30rpx;
 		padding-bottom: 30rpx;
-		border-bottom: 1rpx solid #f5f5f5;
+		border-bottom: 1rpx solid var(--ym-line);
 	}
 
 	.label {
 		font-size: 30rpx;
-		color: #333;
+		color: var(--ym-ink);
 		margin-right: 30rpx;
 		font-weight: bold;
 	}
@@ -466,18 +463,18 @@ onLoad((options = {}) => {
 
 	.star-icon {
 		font-size: 50rpx;
-		color: #ddd;
+		color: var(--ym-line-strong);
 		margin-right: 10rpx;
 		transition: color 0.2s;
 	}
 
 	.star-icon.active {
-		color: #ffca3e;
+		color: var(--ym-rating);
 	}
 
 	.rate-text {
 		font-size: 28rpx;
-		color: #999;
+		color: var(--ym-muted);
 	}
 
 	.rate-options {
@@ -487,15 +484,15 @@ onLoad((options = {}) => {
 
 	.rate-option {
 		padding: 10rpx 30rpx;
-		border: 1rpx solid #ddd;
+		border: 1rpx solid var(--ym-line-strong);
 		border-radius: 20rpx;
 		cursor: pointer;
 		transition: all 0.2s;
 	}
 
 	.rate-option.active {
-		background-color: #ff9000;
-		border-color: #ff9000;
+		background-color: var(--ym-brand);
+		border-color: var(--ym-brand);
 	}
 
 	.rate-option.active .rate-text {
@@ -521,7 +518,7 @@ onLoad((options = {}) => {
 	.word-count {
 		text-align: right;
 		font-size: 24rpx;
-		color: #ccc;
+		color: var(--ym-line-strong);
 		margin-top: 10rpx;
 	}
 
@@ -568,7 +565,7 @@ onLoad((options = {}) => {
 	}
 
 	.upload-btn {
-		border: 2rpx dashed #ddd;
+		border: 2rpx dashed var(--ym-line-strong);
 		display: flex;
 		flex-direction: column;
 		justify-content: center;
@@ -578,18 +575,18 @@ onLoad((options = {}) => {
 
 	.camera-icon {
 		font-size: 48rpx;
-		color: #999;
+		color: var(--ym-muted);
 		margin-bottom: 10rpx;
 	}
 
 	.upload-text {
 		font-size: 24rpx;
-		color: #999;
+		color: var(--ym-muted);
 	}
 
 	.upload-limit {
 		font-size: 20rpx;
-		color: #ccc;
+		color: var(--ym-line-strong);
 		margin-top: 5rpx;
 	}
 
@@ -597,7 +594,7 @@ onLoad((options = {}) => {
 		display: block;
 		margin-top: 12rpx;
 		font-size: 22rpx;
-		color: #999;
+		color: var(--ym-muted);
 	}
 
 	.sub-rates {
@@ -622,7 +619,7 @@ onLoad((options = {}) => {
 
 	.rate-score {
 		font-size: 28rpx;
-		color: #999;
+		color: var(--ym-muted);
 		margin-left: 20rpx;
 	}
 
@@ -630,7 +627,7 @@ onLoad((options = {}) => {
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		border-top: 1rpx solid #f5f5f5;
+		border-top: 1rpx solid var(--ym-line);
 		padding-top: 30rpx;
 	}
 
@@ -638,12 +635,12 @@ onLoad((options = {}) => {
 		display: flex;
 		align-items: center;
 		font-size: 28rpx;
-		color: #333;
+		color: var(--ym-ink);
 	}
 
 	.anonymous-tip {
 		font-size: 24rpx;
-		color: #999;
+		color: var(--ym-muted);
 	}
 
 	.submit-btn-container {
@@ -659,7 +656,7 @@ onLoad((options = {}) => {
 	}
 
 	.submit-btn {
-		background: linear-gradient(90deg, #ff9000, #ff5000);
+		background: var(--ym-brand);
 		color: #fff;
 		border-radius: 40rpx;
 		font-size: 32rpx;
@@ -782,7 +779,7 @@ onLoad((options = {}) => {
 }
 
 .review-star.active {
-  color: #d29a39;
+  color: var(--ym-rating);
 }
 
 .review-stars.small .review-star {
@@ -871,7 +868,7 @@ onLoad((options = {}) => {
 
 .review-image-add text:last-child {
   color: var(--ym-muted);
-  font-size: 18rpx;
+  font-size: 20rpx;
 }
 
 .review-shop-section {

@@ -1,147 +1,136 @@
 <template>
-	<view class="review-detail-container">
-		<view v-if="loading" class="review-page-state">评价详情加载中...</view>
-		<view v-else-if="loadError" class="review-page-state">
-			<text>{{ loadError }}</text>
-			<view class="review-state-action" @click="orderId ? loadOrderReviewDetail() : goOrderList()">
-				{{ orderId ? '重新加载' : '返回订单列表' }}
-			</view>
-		</view>
-		<template v-else>
-		<!-- 订单基本信息 -->
-		<view class="order-info">
-			<view class="order-header">
-				<text class="order-label">订单号：</text>
-				<text class="order-value">{{ orderDetail.orderNo }}</text>
-			</view>
-			<view class="order-time">
-				<text>{{ formatTime(orderDetail.reviewTime) }}</text>
-			</view>
-		</view>
+  <view class="review-detail-container" :class="{ 'is-state': loading || loadError }">
+    <view v-if="loading" class="review-page-state">评价详情加载中...</view>
+    <EmptyState
+      v-else-if="loadError"
+      icon="close"
+      tone="danger"
+      title="评价详情加载失败"
+      :description="loadError"
+      :action-text="orderId ? '重新加载' : '返回订单列表'"
+      fill
+      @action="handleStateAction"
+    />
+    <template v-else>
+      <view class="review-detail-content-v2">
+        <view class="review-detail-meta-v2">
+          <view>
+            <text>订单编号</text>
+            <text class="mono">{{ orderDetail.orderNo }}</text>
+          </view>
+          <view>
+            <text v-if="orderDetail.isAnonymous" class="review-anonymous-tag">匿名评价</text>
+            <text>{{ formatTime(orderDetail.reviewTime) }}</text>
+          </view>
+        </view>
 
-		<!-- 整体订单评价 -->
-		<view class="order-review">
-			<view class="review-header">
-				<text class="header-title">订单评价</text>
-				<text class="anonymous-tag" v-if="orderDetail.isAnonymous">匿名评价</text>
-			</view>
-			<view class="sub-rates">
-				<view class="rate-row">
-					<text class="label">描述相符</text>
-					<view class="stars sm">
-						<text 
-							v-for="i in 5" 
-							:key="i" 
-							class="star-icon" 
-							:class="{ active: orderDetail.descriptionRating >= i }"
-						>
-							★
-						</text>
-					</view>
-					<text class="rate-score">{{ orderDetail.descriptionRating }}分</text>
-				</view>
-				<view class="rate-row">
-					<text class="label">物流服务</text>
-					<view class="stars sm">
-						<text 
-							v-for="i in 5" 
-							:key="i" 
-							class="star-icon" 
-							:class="{ active: orderDetail.deliveryRating >= i }"
-						>
-							★
-						</text>
-					</view>
-					<text class="rate-score">{{ orderDetail.deliveryRating }}分</text>
-				</view>
-				<view class="rate-row">
-					<text class="label">服务态度</text>
-					<view class="stars sm">
-						<text 
-							v-for="i in 5" 
-							:key="i" 
-							class="star-icon" 
-							:class="{ active: orderDetail.serviceRating >= i }"
-						>
-							★
-						</text>
-					</view>
-					<text class="rate-score">{{ orderDetail.serviceRating }}分</text>
-				</view>
-			</view>
-		</view>
+        <view class="review-detail-shop-v2">
+          <view class="review-detail-section-head">
+            <text>店铺评分</text>
+            <text>本次购物体验</text>
+          </view>
+          <view v-for="rate in shopRatingItems" :key="rate.field" class="review-detail-shop-row">
+            <text>{{ rate.label }}</text>
+            <RatingStars :value="Number(orderDetail[rate.field] || 0)" :size="32" :gap="5" />
+            <text>{{ orderDetail[rate.field] }}分</text>
+          </view>
+        </view>
 
-		<!-- 商品评价列表 -->
-		<view class="goods-reviews" v-if="orderDetail.items && orderDetail.items.length > 0">
-			<view class="review-section-header">
-				<text class="section-title">商品评价</text>
-			</view>
-			<view class="goods-review-item" v-for="(item, index) in orderDetail.items" :key="index">
-				<view class="goods-info">
-					<image class="goods-image" :src="getImageUrl(item.spuMainImage)" mode="aspectFill"></image>
-					<view class="goods-details">
-						<text class="goods-name">{{ item.spuName }}</text>
-						<text class="goods-spec" v-if="item.specs">{{ getSpecString(item.specs) }}</text>
-					</view>
-				</view>
-				<view class="review-content">
-					<view class="overall-rating">
-						<text class="label">综合评价：</text>
-						<text class="rating-text">{{ getRatingText(item.overallRating) }}</text>
-					</view>
-					<view class="review-text" v-if="item.content">
-						<text>{{ item.content }}</text>
-					</view>
-					<view class="review-images" v-if="item.images && item.images.length > 0">
-						<view class="image-list">
-							<view
-								v-for="(img, imgIndex) in item.images" 
-								:key="imgIndex"
-								class="review-image-slot"
-							>
-								<image
-									:src="getImageUrl(img)"
-									mode="aspectFill"
-									class="review-image"
-									@click="previewImage(item.images, imgIndex)"
-								></image>
-							</view>
-						</view>
-					</view>
-					<view class="review-replies" v-if="item.replies && item.replies.length">
-						<view v-for="reply in item.replies" :key="reply.id" class="review-reply-item">
-							<text class="reply-label">{{ reply.senderType === 1 ? '我的回复：' : '商家回复：' }}</text>
-							<text>{{ reply.content }}</text>
-						</view>
-					</view>
-					<text v-if="item.replyStatusText" class="reply-status">{{ item.replyStatusText }}</text>
-					<view v-if="item.canReply || item.canEditReply" class="reply-editor">
-						<input v-model="replyDrafts[item.id]" class="reply-input" :placeholder="item.canEditReply ? '修改你的回复' : '回复商家'" maxlength="500" />
-						<button
-							class="reply-button"
-							:loading="replyingReviewId === item.id"
-							:disabled="replyingReviewId === item.id"
-							@click="submitReply(item)"
-						>
-							{{ item.canEditReply ? '保存' : '回复' }}
-						</button>
-					</view>
-				</view>
-				<view class="divider" v-if="index < orderDetail.items.length - 1"></view>
-			</view>
-		</view>
+        <view
+          v-for="item in orderDetail.items"
+          :key="item.id"
+          class="review-detail-item-v2"
+        >
+          <view class="review-detail-product-v2">
+            <image :src="getImageUrl(item.spuMainImage)" mode="aspectFill" />
+            <view>
+              <text>{{ item.spuName }}</text>
+              <text>{{ getSpecString(item.specs) || '默认规格' }}</text>
+            </view>
+          </view>
 
-		<!-- 没有评价的提示 -->
-		<view class="empty-review" v-if="!orderDetail || !orderDetail.items || orderDetail.items.length === 0">
-			<text class="empty-text">暂无评价信息</text>
-		</view>
-		</template>
-	</view>
+          <view class="review-detail-score-v2">
+            <RatingStars :value="Number(item.overallRating || 0)" :size="32" :gap="5" />
+            <text>{{ getRatingText(item.overallRating) }}</text>
+          </view>
+          <text class="review-detail-copy-v2">{{ item.content || '未填写评价内容' }}</text>
+
+          <view v-if="item.images && item.images.length" class="review-detail-images-v2">
+            <image
+              v-for="(image, imageIndex) in item.images"
+              :key="`${image}-${imageIndex}`"
+              :src="getImageUrl(image)"
+              mode="aspectFill"
+              @click="previewImage(item.images, imageIndex)"
+            />
+          </view>
+
+          <view v-if="item.replies && item.replies.length" class="review-detail-thread-v2">
+            <view
+              v-for="reply in item.replies"
+              :key="reply.id"
+              class="review-detail-reply-row"
+              :class="String(reply.senderType) === '1' ? 'buyer' : 'merchant'"
+            >
+              <view>
+                <view class="review-detail-reply-role">
+                  <view class="review-detail-reply-dot" />
+                  <text>{{ String(reply.senderType) === '1' ? '我的回复' : '商家回复' }}</text>
+                </view>
+                <text class="review-detail-reply-time">{{ formatTime(reply.updateTime || reply.createTime) }}</text>
+              </view>
+              <text>{{ reply.content }}</text>
+            </view>
+          </view>
+
+          <view v-if="item.canReply || editingReplyIds[item.id]" class="review-detail-editor-v2">
+            <textarea
+              v-model="replyDrafts[item.id]"
+              maxlength="500"
+              :placeholder="editingReplyIds[item.id] ? '修改你的最新回复' : '回复商家，继续沟通使用体验'"
+            />
+            <view>
+              <text>{{ (replyDrafts[item.id] || '').length }}/500</text>
+              <view class="review-detail-editor-actions">
+                <button v-if="editingReplyIds[item.id]" class="secondary" @click="cancelEditReply(item)">取消</button>
+                <button
+                  :loading="replyingReviewId === item.id"
+                  :disabled="replyingReviewId === item.id"
+                  @click="submitReply(item)"
+                >{{ editingReplyIds[item.id] ? '保存修改' : '发表回复' }}</button>
+              </view>
+            </view>
+          </view>
+          <view v-else-if="item.canEditReply" class="review-detail-edit-ready-v2">
+            <text>你已回复，可修改最新回复</text>
+            <button @click="startEditReply(item)">修改回复</button>
+          </view>
+          <view v-else-if="item.replyStatusText" class="review-detail-waiting-v2">
+            <AppIcon name="clock" tone="muted" :size="30" />
+            <text>{{ item.replyStatusText }}</text>
+          </view>
+        </view>
+
+        <EmptyState
+          v-if="!orderDetail.items || orderDetail.items.length === 0"
+          icon="message"
+          title="暂无评价信息"
+          description="评价发布后会显示在这里"
+          fill
+        />
+        <ListBoundary v-else text="没有更多评价内容了" />
+      </view>
+    </template>
+  </view>
 </template>
 
 <script setup>
 import { reactive, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
+import AppIcon from '@/components/app-icon.vue'
+import EmptyState from '@/components/empty-state.vue'
+import ListBoundary from '@/components/list-boundary.vue'
+import RatingStars from '@/components/rating-stars.vue'
 import { fetchOrderReviewDetail, replyProductReview } from '@/utils/api.js'
 import { getStoragePreviewUrl } from '@/utils/config.js'
 
@@ -149,8 +138,14 @@ const orderId = ref('')
 const orderDetail = ref(null)
 const replyingReviewId = ref('')
 const replyDrafts = reactive({})
+const editingReplyIds = reactive({})
 const loading = ref(true)
 const loadError = ref('')
+const shopRatingItems = [
+  { field: 'descriptionRating', label: '描述相符' },
+  { field: 'deliveryRating', label: '物流服务' },
+  { field: 'serviceRating', label: '服务态度' }
+]
 
 function formatTime(timeStr) {
   if (!timeStr) return ''
@@ -177,10 +172,15 @@ function getSpecString(specs) {
 }
 
 function getRatingText(rating) {
-  if (rating === 1) return '差评'
-  if (rating === 3) return '中评'
-  if (rating === 5) return '好评'
-  return '未评价'
+  return ['', '很差', '较差', '一般', '满意', '非常满意'][Number(rating) || 0] || '未评价'
+}
+
+function handleStateAction() {
+  if (orderId.value) {
+    loadOrderReviewDetail()
+  } else {
+    goOrderList()
+  }
 }
 
 function previewImage(images, current) {
@@ -206,10 +206,6 @@ function loadOrderReviewDetail() {
         serviceRating: data.serviceRating,
         items: (data.items || []).map((item) => {
           const replies = item.replies || []
-          const latestReply = replies[replies.length - 1]
-          if (item.canEditReply && latestReply) {
-            replyDrafts[item.id] = latestReply.content
-          }
           return {
             ...item,
             replies,
@@ -218,6 +214,8 @@ function loadOrderReviewDetail() {
           }
         })
       }
+      Object.keys(replyDrafts).forEach((key) => delete replyDrafts[key])
+      Object.keys(editingReplyIds).forEach((key) => delete editingReplyIds[key])
       uni.hideLoading()
       loading.value = false
     })
@@ -242,13 +240,26 @@ async function submitReply(item) {
   replyingReviewId.value = item.id
   try {
     await replyProductReview({ id: item.id, replyContent: content })
-    uni.showToast({ title: item.canEditReply ? '回复已修改' : '回复成功', icon: 'success' })
+    uni.showToast({ title: editingReplyIds[item.id] ? '回复已修改' : '回复成功', icon: 'success' })
+    delete replyDrafts[item.id]
+    delete editingReplyIds[item.id]
     loadOrderReviewDetail()
   } catch (error) {
     uni.showToast({ title: error.message || '回复失败', icon: 'none' })
   } finally {
     replyingReviewId.value = ''
   }
+}
+
+function startEditReply(item) {
+  const latestReply = item.replies?.[item.replies.length - 1]
+  replyDrafts[item.id] = latestReply?.content || ''
+  editingReplyIds[item.id] = true
+}
+
+function cancelEditReply(item) {
+  delete replyDrafts[item.id]
+  delete editingReplyIds[item.id]
 }
 
 onLoad((options = {}) => {
@@ -265,7 +276,7 @@ onLoad((options = {}) => {
 <style scoped>
 	.review-detail-container {
 		min-height: 100vh;
-		background-color: #f5f5f5;
+		background-color: var(--ym-paper);
 		padding-bottom: 30rpx;
 	}
 
@@ -301,17 +312,17 @@ onLoad((options = {}) => {
 
 	.order-label {
 		font-size: 28rpx;
-		color: #666;
+		color: var(--ym-muted);
 	}
 
 	.order-value {
 		font-size: 28rpx;
-		color: #333;
+		color: var(--ym-ink);
 	}
 
 	.order-time {
 		font-size: 24rpx;
-		color: #999;
+		color: var(--ym-muted);
 	}
 
 	.order-review {
@@ -329,14 +340,14 @@ onLoad((options = {}) => {
 
 	.header-title {
 		font-size: 30rpx;
-		color: #333;
+		color: var(--ym-ink);
 		font-weight: bold;
 	}
 
 	.anonymous-tag {
 		font-size: 24rpx;
-		color: #999;
-		background-color: #f5f5f5;
+		color: var(--ym-muted);
+		background-color: var(--ym-surface-subtle);
 		padding: 5rpx 15rpx;
 		border-radius: 15rpx;
 	}
@@ -353,7 +364,7 @@ onLoad((options = {}) => {
 
 	.label {
 		font-size: 28rpx;
-		color: #333;
+		color: var(--ym-ink);
 		margin-right: 20rpx;
 		width: 140rpx;
 	}
@@ -365,17 +376,17 @@ onLoad((options = {}) => {
 
 	.star-icon {
 		font-size: 36rpx;
-		color: #ddd;
+		color: var(--ym-line-strong);
 		margin-right: 5rpx;
 	}
 
 	.star-icon.active {
-		color: #ffca3e;
+		color: var(--ym-rating);
 	}
 
 	.rate-score {
 		font-size: 28rpx;
-		color: #999;
+		color: var(--ym-muted);
 	}
 
 	.goods-reviews {
@@ -385,12 +396,12 @@ onLoad((options = {}) => {
 
 	.review-section-header {
 		padding: 20rpx 30rpx;
-		border-bottom: 1rpx solid #f5f5f5;
+		border-bottom: 1rpx solid var(--ym-line);
 	}
 
 	.section-title {
 		font-size: 30rpx;
-		color: #333;
+		color: var(--ym-ink);
 		font-weight: bold;
 	}
 
@@ -418,7 +429,7 @@ onLoad((options = {}) => {
 
 	.goods-name {
 		font-size: 28rpx;
-		color: #333;
+		color: var(--ym-ink);
 		margin-bottom: 10rpx;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -427,7 +438,7 @@ onLoad((options = {}) => {
 
 	.goods-spec {
 		font-size: 24rpx;
-		color: #999;
+		color: var(--ym-muted);
 	}
 
 	.review-content {
@@ -440,7 +451,7 @@ onLoad((options = {}) => {
 
 	.rating-text {
 		font-size: 26rpx;
-		color: #ff9000;
+		color: var(--ym-brand);
 		font-weight: bold;
 	}
 
@@ -453,7 +464,7 @@ onLoad((options = {}) => {
 
 	.review-text text {
 		font-size: 26rpx;
-		color: #333;
+		color: var(--ym-ink-secondary);
 		line-height: 1.5;
 	}
 
@@ -489,14 +500,14 @@ onLoad((options = {}) => {
 		margin-top: 10rpx;
 		padding: 16rpx;
 		border-radius: 8rpx;
-		background-color: #f5f5f5;
+		background-color: var(--ym-surface-subtle);
 		font-size: 24rpx;
-		color: #666;
+		color: var(--ym-muted);
 		line-height: 1.5;
 	}
 
 	.reply-label {
-		color: #333;
+		color: var(--ym-ink);
 		font-weight: bold;
 	}
 
@@ -504,7 +515,7 @@ onLoad((options = {}) => {
 		display: block;
 		margin-top: 12rpx;
 		font-size: 22rpx;
-		color: #999;
+		color: var(--ym-muted);
 	}
 
 	.reply-editor {
@@ -531,13 +542,13 @@ onLoad((options = {}) => {
 		font-size: 24rpx;
 		line-height: 60rpx;
 		color: #fff;
-		background-color: #ff5000;
+		background-color: var(--ym-brand);
 		border-radius: 6rpx;
 	}
 
 	.divider {
 		height: 1rpx;
-		background-color: #f5f5f5;
+		background-color: var(--ym-line);
 		margin: 20rpx -30rpx;
 	}
 
@@ -552,7 +563,7 @@ onLoad((options = {}) => {
 
 	.empty-text {
 		font-size: 28rpx;
-		color: #999;
+		color: var(--ym-muted);
 	}
 
 	/* Unified review detail finish. Keep the existing structure and business bindings intact. */
@@ -602,7 +613,7 @@ onLoad((options = {}) => {
 	}
 
 	.star-icon.active {
-		color: #c98b2e;
+		color: var(--ym-rating);
 	}
 
 	.goods-reviews {
@@ -702,4 +713,373 @@ onLoad((options = {}) => {
 			margin-left: 0;
 		}
 	}
+</style>
+
+<style scoped>
+.review-detail-container {
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 0;
+  color: var(--ym-ink);
+  background: var(--ym-paper);
+}
+
+.review-detail-container.is-state {
+  background: var(--ym-surface);
+}
+
+.review-page-state {
+  min-height: 100vh;
+  background: var(--ym-surface);
+}
+
+.review-detail-content-v2 {
+  padding-bottom: 32rpx;
+}
+
+.review-detail-meta-v2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 28rpx 32rpx;
+  background: var(--ym-surface);
+}
+
+.review-detail-meta-v2 > view {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.review-detail-meta-v2 > view:last-child {
+  align-items: flex-end;
+  flex: 0 0 auto;
+}
+
+.review-detail-meta-v2 text:first-child,
+.review-detail-meta-v2 > view:last-child > text:last-child {
+  color: var(--ym-muted);
+  font-size: 20rpx;
+}
+
+.review-detail-meta-v2 .mono {
+  overflow: hidden;
+  color: var(--ym-ink);
+  font-size: 24rpx;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-anonymous-tag {
+  padding: 6rpx 14rpx;
+  border-radius: 10rpx;
+  color: var(--ym-muted);
+  background: var(--ym-surface-subtle);
+  font-size: 20rpx;
+}
+
+.review-detail-shop-v2 {
+  margin-top: 16rpx;
+  padding: 30rpx 32rpx 34rpx;
+  background: var(--ym-surface);
+}
+
+.review-detail-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 14rpx;
+}
+
+.review-detail-section-head text:first-child {
+  color: var(--ym-ink);
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.review-detail-section-head text:last-child {
+  color: var(--ym-muted);
+  font-size: 20rpx;
+}
+
+.review-detail-shop-row {
+  display: grid;
+  min-height: 80rpx;
+  grid-template-columns: 144rpx minmax(0, 1fr) 76rpx;
+  align-items: center;
+}
+
+.review-detail-shop-row > text:first-child {
+  color: var(--ym-ink-secondary);
+  font-size: 24rpx;
+}
+
+.review-detail-shop-row > text:last-child {
+  color: var(--ym-muted);
+  font-size: 21rpx;
+  text-align: right;
+}
+
+.review-detail-item-v2 {
+  margin-top: 16rpx;
+  padding: 30rpx 32rpx 36rpx;
+  background: var(--ym-surface);
+}
+
+.review-detail-product-v2 {
+  display: grid;
+  grid-template-columns: 144rpx minmax(0, 1fr);
+  align-items: center;
+  gap: 22rpx;
+}
+
+.review-detail-product-v2 > image {
+  width: 144rpx;
+  height: 128rpx;
+  border-radius: 20rpx;
+  background: var(--ym-surface-subtle);
+}
+
+.review-detail-product-v2 > view {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.review-detail-product-v2 text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-detail-product-v2 text:first-child {
+  color: var(--ym-ink);
+  font-size: 27rpx;
+  font-weight: 600;
+}
+
+.review-detail-product-v2 text:last-child {
+  color: var(--ym-muted);
+  font-size: 22rpx;
+}
+
+.review-detail-score-v2 {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  margin-top: 26rpx;
+}
+
+.review-detail-score-v2 > text {
+  color: var(--ym-brand);
+  font-size: 21rpx;
+  font-weight: 600;
+}
+
+.review-detail-copy-v2 {
+  display: block;
+  margin-top: 24rpx;
+  color: var(--ym-ink-secondary);
+  font-size: 25rpx;
+  line-height: 1.65;
+}
+
+.review-detail-images-v2 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16rpx;
+  margin-top: 24rpx;
+}
+
+.review-detail-images-v2 image {
+  width: 100%;
+  height: 176rpx;
+  border-radius: 20rpx;
+  background: var(--ym-surface-subtle);
+}
+
+.review-detail-thread-v2 {
+  margin-top: 28rpx;
+  overflow: hidden;
+  border-radius: 20rpx;
+  background: var(--ym-surface-subtle);
+}
+
+.review-detail-reply-row {
+  position: relative;
+  padding: 20rpx 22rpx;
+  background: transparent;
+}
+
+.review-detail-reply-row + .review-detail-reply-row {
+  border-top: 0;
+}
+
+.review-detail-reply-row + .review-detail-reply-row::before {
+  position: absolute;
+  top: 0;
+  right: 22rpx;
+  left: 22rpx;
+  height: 1rpx;
+  background: var(--ym-line);
+  content: '';
+}
+
+.review-detail-reply-row.merchant,
+.review-detail-reply-row.buyer {
+  background: transparent;
+}
+
+.review-detail-reply-row > view {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.review-detail-reply-role {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.review-detail-reply-role text {
+  color: var(--ym-ink-secondary);
+  font-size: 22rpx;
+  font-weight: 700;
+}
+
+.review-detail-reply-dot {
+  width: 12rpx;
+  height: 12rpx;
+  flex: 0 0 12rpx;
+  border-radius: 50%;
+  background: var(--ym-muted);
+}
+
+.review-detail-reply-row.merchant .review-detail-reply-role text {
+  color: var(--ym-brand);
+}
+
+.review-detail-reply-row.merchant .review-detail-reply-dot {
+  background: var(--ym-brand);
+}
+
+.review-detail-reply-time {
+  color: var(--ym-muted);
+  font-size: 20rpx;
+}
+
+.review-detail-reply-row > text {
+  display: block;
+  margin-top: 12rpx;
+  color: var(--ym-ink-secondary);
+  font-size: 23rpx;
+  line-height: 1.55;
+}
+
+.review-detail-editor-v2 {
+  margin-top: 28rpx;
+  padding: 20rpx;
+  border-radius: 20rpx;
+  background: var(--ym-surface-subtle);
+}
+
+.review-detail-editor-v2 textarea {
+  width: 100%;
+  height: 132rpx;
+  box-sizing: border-box;
+  padding: 16rpx 18rpx;
+  color: var(--ym-ink-secondary);
+  background: transparent;
+  font-size: 23rpx;
+  line-height: 1.55;
+}
+
+.review-detail-editor-v2 > view {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 14rpx;
+}
+
+.review-detail-editor-v2 > view > text {
+  color: var(--ym-muted);
+  font-size: 20rpx;
+}
+
+.review-detail-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.review-detail-editor-v2 button {
+  min-width: 164rpx;
+  height: 64rpx;
+  margin: 0;
+  padding: 0 24rpx;
+  color: #fff;
+  border: 0;
+  border-radius: 16rpx;
+  background: var(--ym-brand);
+  font-size: 22rpx;
+  font-weight: 600;
+  line-height: 64rpx;
+}
+
+.review-detail-editor-v2 button::after {
+  border: 0;
+}
+
+.review-detail-editor-v2 button.secondary {
+  min-width: 112rpx;
+  color: var(--ym-ink-secondary);
+  background: var(--ym-surface);
+}
+
+.review-detail-edit-ready-v2 {
+  display: flex;
+  min-height: 76rpx;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 28rpx;
+  padding: 0 20rpx;
+  border-radius: 18rpx;
+  color: var(--ym-muted);
+  background: var(--ym-surface-subtle);
+  font-size: 21rpx;
+}
+
+.review-detail-edit-ready-v2 button {
+  height: 56rpx;
+  margin: 0;
+  padding: 0 20rpx;
+  color: var(--ym-brand);
+  border: 0;
+  background: transparent;
+  font-size: 21rpx;
+  line-height: 56rpx;
+}
+
+.review-detail-edit-ready-v2 button::after {
+  border: 0;
+}
+
+.review-detail-waiting-v2 {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  margin-top: 28rpx;
+  padding: 20rpx;
+  color: var(--ym-muted);
+  border-radius: 18rpx;
+  background: var(--ym-surface-subtle);
+  font-size: 21rpx;
+}
+
+.review-detail-content-v2 :deep(.list-boundary) {
+  margin: 0 32rpx;
+}
 </style>

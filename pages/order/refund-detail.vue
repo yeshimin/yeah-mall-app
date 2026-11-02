@@ -324,11 +324,11 @@ onLoad((options = {}) => {
 }
 
 .status-warning {
-  background: #fff3d7;
+  background: var(--ym-warning-soft);
 }
 
 .status-danger {
-  background: #fff0ed;
+  background: var(--ym-price-soft);
 }
 
 .status-neutral {
@@ -343,7 +343,7 @@ onLoad((options = {}) => {
 
 .status-label {
   color: var(--ym-muted);
-  font-size: 16rpx;
+  font-size: 20rpx;
 }
 
 .status-title {
@@ -356,7 +356,7 @@ onLoad((options = {}) => {
 .status-description {
   margin-top: 10rpx;
   color: var(--ym-muted);
-  font-size: 18rpx;
+  font-size: 22rpx;
   line-height: 1.55;
 }
 
@@ -372,7 +372,7 @@ onLoad((options = {}) => {
 
 .amount-section text:first-child {
   color: var(--ym-muted);
-  font-size: 18rpx;
+  font-size: 22rpx;
 }
 
 .amount-section text:last-child {
@@ -391,7 +391,7 @@ onLoad((options = {}) => {
   border-radius: 18rpx;
   color: var(--ym-muted);
   background: #fff;
-  font-size: 18rpx;
+  font-size: 20rpx;
 }
 
 .detail-section {
@@ -415,7 +415,7 @@ onLoad((options = {}) => {
 
 .section-header text:last-child {
   color: var(--ym-muted);
-  font-size: 16rpx;
+  font-size: 20rpx;
 }
 
 .timeline-item {
@@ -465,7 +465,7 @@ onLoad((options = {}) => {
 
 .timeline-title {
   color: var(--ym-ink-secondary);
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 600;
 }
 
@@ -475,13 +475,13 @@ onLoad((options = {}) => {
 
 .timeline-description {
   color: var(--ym-muted);
-  font-size: 18rpx;
+  font-size: 21rpx;
   line-height: 1.5;
 }
 
 .timeline-time {
   color: var(--ym-muted);
-  font-size: 16rpx;
+  font-size: 20rpx;
 }
 
 .info-list {
@@ -497,7 +497,7 @@ onLoad((options = {}) => {
   justify-content: space-between;
   gap: 28rpx;
   color: var(--ym-muted);
-  font-size: 18rpx;
+  font-size: 22rpx;
 }
 
 .info-list > view text:last-child {

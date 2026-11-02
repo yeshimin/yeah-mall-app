@@ -12,6 +12,11 @@
 			@height-calculated="handleNavBarHeightCalculated"
 			@back="goBack"
 		/>
+		<view
+			class="product-detail-nav-surface"
+			:class="{ visible: tabsOpacity > 0 }"
+			:style="{ height: `calc(${navBarHeight}px + 88rpx)`, opacity: tabsOpacity }"
+		></view>
 
 		<view v-if="loading" class="detail-state">
 			<text class="detail-state-title">商品信息加载中</text>
@@ -31,7 +36,7 @@
 			:style="{
 				top: `${navBarHeight}px`,
 				opacity: tabsOpacity,
-				pointerEvents: tabsOpacity > 0.1 ? 'auto' : 'none'
+				pointerEvents: tabsOpacity > 0.85 ? 'auto' : 'none'
 			}"
 		>
 			<view
@@ -47,13 +52,14 @@
 		
 		<scroll-view
 			class="detail-scroll"
+			:style="{ paddingTop: '0' }"
 			scroll-y
 			scroll-with-animation
 			:show-scrollbar="false"
 			:scroll-top="detailScrollTarget"
 			@scroll="handleDetailScroll"
 		>
-			<view id="section-base" class="base-section">
+			<view id="section-base" class="base-section" :class="{ 'group-buy-base-section': scene === 'groupBuy' }">
 			<!-- 商品图片轮播 -->
 			<view class="product-gallery">
 				<swiper v-if="banners.length" class="product-swiper" indicator-dots autoplay>
@@ -62,38 +68,81 @@
 					</swiper-item>
 				</swiper>
 				<view v-if="banners.length === 0" class="product-image-placeholder">暂无商品图片</view>
-				<view class="detail-side-actions">
+				<view v-if="scene === 'groupBuy'" class="group-buy-gallery-badge" :class="{ ended: !groupBuyPurchasable }">
+					{{ groupBuyGalleryLabel }}
+				</view>
+				<view v-else class="detail-side-actions">
 					<!-- #ifdef MP-WEIXIN -->
 					<button class="detail-side-action" open-type="share" aria-label="分享商品"><AppIcon name="share" tone="ink" :size="40" /></button>
 					<!-- #endif -->
 					<!-- #ifndef MP-WEIXIN -->
 					<view class="detail-side-action" aria-label="分享商品" @click="shareProduct"><AppIcon name="share" tone="ink" :size="40" /></view>
 					<!-- #endif -->
-					<view class="detail-side-action" :class="{ active: isCollected }" aria-label="收藏商品" @click="addToFavorites"><AppIcon name="heart" :tone="isCollected ? 'brand' : 'ink'" :size="40" /></view>
+					<view class="detail-side-action" :class="{ active: isCollected }" :aria-label="isCollected ? '取消收藏' : '收藏商品'" :aria-pressed="isCollected" @click="addToFavorites"><AppIcon :name="isCollected ? 'heart-filled' : 'heart'" :tone="isCollected ? 'brand' : 'muted'" :size="40" /></view>
 				</view>
-			</view>
-			
-			<!-- 价格区域 -->
-			<view class="price-section">
-				<text class="current-price">￥{{ productPriceText }}</text>
-			</view>
+				</view>
+
+				<view v-if="scene === 'seckill'" class="seckill-detail-band">
+					<view class="seckill-band-session">
+						<text class="seckill-session-name">{{ seckillSessionName }}</text>
+						<text class="seckill-band-label">限时秒杀</text>
+					</view>
+					<view class="seckill-band-countdown">
+						<text>{{ seckillCountdownLabel }}</text>
+						<text class="seckill-countdown-value">{{ seckillCountdownText }}</text>
+					</view>
+				</view>
+
+				<!-- 价格区域 -->
+				<view class="price-section">
+					<text class="current-price">￥{{ productPriceText }}</text>
+					<text v-if="scene === 'seckill' && seckillOriginPriceText" class="seckill-origin-price">￥{{ seckillOriginPriceText }}</text>
+					<text v-if="scene === 'groupBuy' && groupBuyOriginPriceText" class="group-buy-origin-price">￥{{ groupBuyOriginPriceText }}</text>
+				</view>
 			
 			<!-- 商品名称区域 -->
 			<view class="name-section">
 				<text class="product-name">{{ product.name || '商品名称暂不可用' }}</text>
-				<text v-if="product.subtitle" class="product-subtitle">{{ product.subtitle }}</text>
-				<view class="sales-info">
+				<text v-if="product.subtitle && scene !== 'groupBuy'" class="product-subtitle">{{ product.subtitle }}</text>
+				<text v-if="scene === 'groupBuy'" class="group-buy-fulfillment-note">活动结束后仅成团订单可由商家安排发货</text>
+				<view v-if="scene !== 'groupBuy'" class="sales-info">
 					<text class="sales-count">已售 {{ product.sales || 0 }}</text>
 					<text class="sales-count">好评率 {{ reviewSummary.goodRate == null ? '--' : reviewSummary.goodRate + '%' }}</text>
-					<text class="sales-count">总库存 {{ totalStock }}</text>
+						<text class="sales-count">{{ scene === 'seckill' ? '剩余库存' : '总库存' }} {{ displayStock }}</text>
+					</view>
 				</view>
-			</view>
-			<view v-if="scene !== 'seckill' && scene !== 'groupBuy'" class="spec-choice-row" @click="openSpecChoice">
+				<view v-if="scene === 'groupBuy'" class="group-buy-method-row" @click="openGroupSelector">
+					<view class="group-buy-method-copy">
+						<text class="group-buy-section-label">拼团方式</text>
+						<text class="group-buy-method-value">{{ groupChoiceText }}</text>
+					</view>
+					<view class="group-choice-link">
+						<text v-if="!groupBuyPurchasable">活动已结束</text>
+						<AppIcon v-if="groupBuyPurchasable" name="chevron" tone="brand" :size="26" />
+					</view>
+				</view>
+				<view v-if="scene === 'groupBuy'" class="group-buy-rule-section">
+					<text class="group-buy-section-title">活动规则</text>
+					<text class="group-buy-rule-copy">每位用户在同一活动中仅可参与一个团；待支付即占席，未满团不能发货。</text>
+				</view>
+				<view v-if="scene !== 'seckill' && scene !== 'groupBuy'" class="spec-choice-row" @click="openSpecChoice">
 				<text class="spec-choice-label">已选</text>
 				<text class="spec-choice-value">{{ selectedSpecSummary }}</text>
-				<AppIcon name="chevron" tone="muted" :size="36" />
-			</view>
-			</view>
+					<AppIcon name="chevron" tone="muted" :size="36" />
+				</view>
+				<view v-if="scene === 'seckill'" class="spec-choice-row" @click="openSpecChoice">
+					<text class="spec-choice-label">已选</text>
+					<text class="spec-choice-value">{{ selectedSeckillSkuSummary }}</text>
+					<AppIcon name="chevron" tone="muted" :size="36" />
+				</view>
+				<view v-if="scene === 'seckill'" class="seckill-rule-strip">
+					<view class="seckill-rule-icon"><AppIcon name="clock" tone="brand" :size="30" /></view>
+					<view>
+						<text class="seckill-rule-title">秒杀规则</text>
+						<text class="seckill-rule-copy">同一秒杀商品每人限购 1 件，库存售完即止。</text>
+					</view>
+				</view>
+				</view>
             
 			<!-- 评价区域 -->
             <view id="section-review" class="review-section" :class="{ 'review-section-separated': scene === 'seckill' || scene === 'groupBuy' }">
@@ -153,7 +202,7 @@
             </view>
 			
 			<!-- 商品详情介绍图文区域 -->
-			<view id="section-detail" class="detail-section" :class="{ 'with-group-choice': scene === 'groupBuy' }">
+			<view id="section-detail" class="detail-section">
 				<view class="detail-section-heading"><view class="shelf-mark"></view><text class="section-title">商品详情</text></view>
 				<view class="detail-content">
 					<rich-text v-if="product.detailDesc" :nodes="product.detailDesc"></rich-text>
@@ -162,14 +211,6 @@
 			</view>
 		</scroll-view>
 		
-			<view v-if="scene === 'groupBuy'" class="group-buy-choice" @click="openGroupSelector">
-				<view class="group-choice-title">拼团方式</view>
-				<view class="group-choice-summary">
-					<text>{{ groupChoiceText }}</text>
-					<view class="group-choice-link"><text>{{ groupBuyPurchasable ? '选择拼团' : '活动已结束' }}</text><AppIcon v-if="groupBuyPurchasable" name="chevron" tone="brand" :size="24" /></view>
-				</view>
-			</view>
-
 			<view v-if="showGroupSelector" class="group-selector-popup" @click="closeGroupSelector">
 				<view class="group-selector-content" @click.stop>
 					<view class="group-selector-header">
@@ -233,191 +274,137 @@
 				</view>
 			</view>
 
-			<view v-if="!shopPurchasable" class="product-shop-closed">
-				<text class="product-shop-closed-title">{{ shopStatusText }}</text>
-				<text class="product-shop-closed-copy">商品暂不可购买，你仍可查看详情或收藏</text>
-			</view>
+				<view v-if="!shopPurchasable" class="product-shop-closed">
+					<text class="product-shop-closed-title">{{ shopStatusText }}</text>
+					<text class="product-shop-closed-copy">商品暂不可购买，你仍可查看详情或收藏</text>
+				</view>
+				<view v-else-if="scene === 'seckill' && !seckillPurchasable" class="product-shop-closed seckill-unavailable">
+					<text class="product-shop-closed-title">{{ seckillUnavailableTitle }}</text>
+					<text class="product-shop-closed-copy">商品详情仍可查看，当前不可继续抢购</text>
+				</view>
 
-			<!-- 底部操作栏 -->
-			<view class="bottom-bar" :class="{ 'single-shop-bottom-bar': shopApp, 'campaign-bottom-bar': scene === 'seckill' || scene === 'groupBuy' }">
-				<view v-if="!shopApp" class="bar-item" @click="goToStore">
+				<!-- 底部操作栏 -->
+				<view class="bottom-bar" :class="{ 'single-shop-bottom-bar': shopApp, 'campaign-bottom-bar': scene === 'seckill' || scene === 'groupBuy', 'group-buy-bottom-bar': scene === 'groupBuy' }">
+				<view v-if="!shopApp && scene !== 'groupBuy'" class="bar-item" @click="goToStore">
 					<AppIcon name="store" tone="muted" :size="40" />
 					<text>店铺</text>
 				</view>
-				<view class="bar-item" @click="contactService">
+					<view v-if="scene !== 'groupBuy'" class="bar-item" @click="contactService">
 					<AppIcon name="message" tone="muted" :size="40" />
 					<text>客服</text>
 				</view>
 				<view class="bar-item cart-item" :class="{ disabled: !shopPurchasable }" @click="addToCart" v-if="scene !== 'seckill' && scene !== 'groupBuy'">
 				<text class="cart-text">加入购物车</text>
 			</view>
-			<view class="bar-item buy-item" :class="{ disabled: !shopPurchasable }" @click="buyNow">
-				<text class="buy-text">{{ shopPurchasable ? '购买' : '暂停营业' }}</text>
+				<view class="bar-item buy-item" :class="{ disabled: !shopPurchasable, readonly: shopPurchasable && isCampaignScene && !campaignPurchasable }" @click="buyNow">
+				<text class="buy-text">{{ buyButtonText }}</text>
 			</view>
 		</view>
 		
-		<!-- 规格选择弹窗 -->
-		<view class="spec-popup" v-if="showSpec" @click="closeSpecPopup">
-			<view class="popup-content" @click.stop>
-				<text class="close-btn" @click="closeSpecPopup">×</text>
-				<view class="popup-header">
-					<image class="popup-image" :src="banners[0] || '/static/logo.png'" mode="aspectFill"></image>
-					<view class="popup-info">
-						<text class="popup-price">￥{{ getCurrentSkuInfo().price !== null ? getCurrentSkuInfo().price : '无价格' }}</text>
-						<text class="popup-stock" v-if="getCurrentSkuInfo().stock > 0">库存: {{ getCurrentSkuInfo().stock }}件</text>
-						<text class="popup-stock out-of-stock" v-else>无货</text>
-							<text class="popup-spec" v-if="scene !== 'seckill' && scene !== 'groupBuy'">已选: {{ getSelectedSpecDesc() }}</text>
-						<text class="popup-spec" v-else>已选: {{ selectedSku ? selectedSku.name : '请选择规格' }}</text>
+			<!-- 普通购买、购物车、秒杀和拼团共用同一规格弹层。 -->
+			<view class="spec-popup" v-if="showSpec || showCartPopup" @click="closePurchasePopup">
+				<view
+					class="popup-content purchase-popup-content"
+					:class="{
+						'seckill-purchase-popup': scene === 'seckill',
+						'group-buy-purchase-popup': scene === 'groupBuy'
+					}"
+					@click.stop
+				>
+					<view class="purchase-sheet-handle"></view>
+					<view class="purchase-sheet-heading">
+						<view>
+							<text class="purchase-sheet-title">{{ purchaseSheetTitle }}</text>
+							<text class="purchase-sheet-subtitle">{{ purchaseSheetSubtitle }}</text>
+						</view>
 					</view>
-				</view>
-				
-				<!-- 普通场景：规格选择 -->
+					<view class="close-btn" aria-label="关闭规格弹层" @click="closePurchasePopup">
+						<AppIcon name="close" tone="muted" :size="30" />
+					</view>
+					<view class="popup-header">
+						<image class="popup-image" :src="banners[0] || '/static/logo.png'" mode="aspectFill"></image>
+						<view class="popup-info">
+							<view class="popup-price-row">
+								<text class="popup-price">￥{{ formatMoney(getCurrentSkuInfo().price) }}</text>
+								<text v-if="purchaseOriginalPriceText" class="popup-origin-price">￥{{ purchaseOriginalPriceText }}</text>
+							</view>
+							<text class="popup-stock" v-if="getCurrentSkuInfo().stock > 0">库存 {{ getCurrentSkuInfo().stock }} 件</text>
+							<text class="popup-stock out-of-stock" v-else>当前规格无货</text>
+							<text class="popup-spec">已选 {{ purchaseSelectedSummary }}</text>
+						</view>
+					</view>
+
 					<view v-if="scene !== 'seckill' && scene !== 'groupBuy'">
-					<view class="spec-options" v-for="spec in specs" :key="spec.specId">
-						<text class="spec-title">{{ spec.specName }}</text>
-						<view class="spec-list">
-							<view 
-									class="spec-item" 
-									:class="{ 
+						<view class="spec-options" v-for="spec in specs" :key="spec.specId">
+							<text class="spec-title">{{ spec.specName }}</text>
+							<view class="spec-list">
+								<view
+									class="spec-item"
+									:class="{
 										active: selectedSpecs[spec.specId] === opt.optId,
 										disabled: isOptionDisabled(spec.specId, opt.optId)
 									}"
-									v-for="opt in spec.opts" 
+									v-for="opt in spec.opts"
 									:key="opt.optId"
 									@click="selectSpecOption(spec.specId, opt.optId)"
-								>
-									{{ opt.optName }}
-								</view>
-						</view>
-					</view>
-				</view>
-				
-				<!-- 秒杀场景：直接展示SKU列表 -->
-					<view v-else-if="scene === 'seckill' || scene === 'groupBuy'" class="sku-list">
-					<text class="spec-title">选择规格</text>
-					<view class="sku-items">
-						<view 
-							class="sku-item" 
-							:class="{ active: selectedSku && selectedSku.id === sku.id }"
-							v-for="sku in skus" 
-							:key="sku.id"
-							@click="selectSku(sku)"
-						>
-							<view class="sku-image-container">
-								<image class="sku-image" :src="sku.mainImage || '/static/logo.png'"
-								     style="width: 40px; height: 40px; border-radius: 4px;"></image>
+								>{{ opt.optName }}</view>
 							</view>
-							<view class="sku-info">
-						<text class="sku-name">{{ sku.name }}</text>
-					</view>
 						</view>
 					</view>
-				</view>
-				
-					<view class="quantity-selector" v-if="scene !== 'seckill' && scene !== 'groupBuy'">
-					<text class="quantity-title">数量</text>
-					<view class="quantity-controls">
-						<view class="control-btn" @click="decreaseQuantity"><AppIcon name="minus" tone="ink" :size="24" /></view>
-						<text class="quantity">{{ selectedQuantity }}</text>
-						<view class="control-btn" @click="increaseQuantity"><AppIcon name="plus" tone="ink" :size="24" /></view>
-					</view>
-				</view>
-				
-				<!-- 秒杀场景：固定数量为1 -->
-				<view class="quantity-selector" v-else>
-					<text class="quantity-title">数量</text>
-					<view class="quantity-controls">
-						<text class="quantity">1</text>
-					</view>
-				</view>
-					<view class="confirm-btn" @click="confirmSpec">{{ scene === 'seckill' ? '秒杀' : scene === 'groupBuy' ? '去拼团' : '确定' }}</view>
-			</view>
-		</view>
-		
-		<!-- 购物车弹窗 -->
-		<view class="cart-popup" v-if="showCartPopup" @click="closeCartPopup">
-			<view class="popup-content" @click.stop>
-				<text class="close-btn" @click="closeCartPopup">×</text>
-				<view class="popup-header">
-					<image class="popup-image" :src="banners[0] || '/static/logo.png'" mode="aspectFill"></image>
-					<view class="popup-info">
-						<text class="popup-price">￥{{ getCurrentSkuInfo().price !== null ? getCurrentSkuInfo().price : '无价格' }}</text>
-						<text class="popup-stock" v-if="getCurrentSkuInfo().stock > 0">库存: {{ getCurrentSkuInfo().stock }}件</text>
-						<text class="popup-stock out-of-stock" v-else>无货</text>
-							<text class="popup-spec" v-if="scene !== 'seckill' && scene !== 'groupBuy'">已选: {{ getSelectedSpecDesc() }}</text>
-						<text class="popup-spec" v-else>已选: {{ selectedSku ? selectedSku.name : '请选择规格' }}</text>
-					</view>
-				</view>
-				
-				<!-- 普通场景：规格选择 -->
-					<view v-if="scene !== 'seckill' && scene !== 'groupBuy'">
-					<view class="spec-options" v-for="spec in specs" :key="spec.specId">
-						<text class="spec-title">{{ spec.specName }}</text>
-						<view class="spec-list">
-							<view 
-								class="spec-item" 
-								:class="{ 
-									active: selectedSpecs[spec.specId] === opt.optId,
-									disabled: isOptionDisabled(spec.specId, opt.optId)
-								}"
-								v-for="opt in spec.opts" 
-								:key="opt.optId"
-								@click="selectSpecOption(spec.specId, opt.optId)"
+
+					<view v-else class="sku-list campaign-sku-list">
+						<text class="spec-title">选择规格</text>
+						<view class="sku-items">
+							<view
+								v-for="sku in skus"
+								:key="sku.id"
+								class="sku-item"
+								:class="{ active: selectedSku && selectedSku.id === sku.id, disabled: Number(sku.stock || 0) <= 0 }"
+								@click="selectSku(sku)"
 							>
-								{{ opt.optName }}
+								<view class="sku-info">
+									<text class="sku-name">{{ sku.name }}</text>
+									<text class="campaign-sku-summary">
+										{{ Number(sku.stock || 0) > 0 ? `¥${formatMoney(sku.price)} · ${scene === 'groupBuy' ? '库存' : '剩余'} ${sku.stock} 件` : '已售罄' }}
+									</text>
+								</view>
 							</view>
 						</view>
 					</view>
-				</view>
-				
-				<!-- 秒杀场景：直接展示SKU列表 -->
-					<view v-else-if="scene === 'seckill' || scene === 'groupBuy'" class="sku-list">
-					<text class="spec-title">选择规格</text>
-					<view class="sku-items">
-						<view 
-							class="sku-item" 
-							:class="{ active: selectedSku && selectedSku.id === sku.id }"
-							v-for="sku in skus" 
-							:key="sku.id"
-							@click="selectSku(sku)"
-						>
-							<view class="sku-image-container">
-								<image class="sku-image" :src="sku.mainImage || '/static/logo.png'"
-								     style="width: 40px; height: 40px; border-radius: 4px;"></image>
-							</view>
-							<view class="sku-info">
-						<text class="sku-name">{{ sku.name }}</text>
-					</view>
+
+					<view v-if="scene === 'groupBuy'" class="purchase-group-context">
+						<AppIcon name="users" tone="brand" :size="36" />
+						<view>
+							<text>{{ groupBuyPurchasable ? groupChoiceText : '拼团活动已结束' }}</text>
+							<text>{{ groupBuyPurchasable ? '支付后占用 1 个席位，活动结束统一结算' : '商品规格与历史价格仅供查看' }}</text>
 						</view>
 					</view>
-				</view>
-				
+
 					<view class="quantity-selector" v-if="scene !== 'seckill' && scene !== 'groupBuy'">
-					<text class="quantity-title">数量</text>
-					<view class="quantity-controls">
-						<view class="control-btn" @click="decreaseQuantity"><AppIcon name="minus" tone="ink" :size="24" /></view>
-						<text class="quantity">{{ selectedQuantity }}</text>
-						<view class="control-btn" @click="increaseQuantity"><AppIcon name="plus" tone="ink" :size="24" /></view>
+						<text class="quantity-title">购买数量</text>
+						<view class="quantity-controls">
+							<view class="control-btn" @click="decreaseQuantity"><AppIcon name="minus" tone="ink" :size="24" /></view>
+							<text class="quantity">{{ selectedQuantity }}</text>
+							<view class="control-btn" @click="increaseQuantity"><AppIcon name="plus" tone="ink" :size="24" /></view>
+						</view>
 					</view>
-				</view>
-				
-				<!-- 秒杀场景：固定数量为1 -->
-				<view class="quantity-selector" v-else>
-					<text class="quantity-title">数量</text>
-					<view class="quantity-controls">
-						<text class="quantity">1</text>
+					<view class="quantity-selector campaign-fixed-quantity" v-else>
+						<text class="quantity-title">购买数量</text>
+						<view class="fixed-quantity-copy">
+							<text>1 件</text>
+							<text>{{ scene === 'seckill' ? '秒杀商品数量固定为 1 件' : '拼团商品数量固定为 1 件' }}</text>
+						</view>
 					</view>
+					<view class="confirm-btn" :class="{ disabled: purchaseConfirmDisabled }" @click="confirmPurchasePopup">{{ purchaseConfirmText }}</view>
 				</view>
-				<view class="confirm-btn" :class="{ disabled: !shopPurchasable }" @click="confirmAddToCart">{{ shopPurchasable ? (purchaseMode === 'buy' ? '立即购买' : '加入购物车') : '店铺暂停营业' }}</view>
 			</view>
-		</view>
 		</template>
 	</view>
 </template>
 
 <script setup>
 import { computed, getCurrentInstance, nextTick, reactive, ref } from 'vue'
-import { onLoad, onReady, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app'
+import { onLoad, onReady, onShareAppMessage, onShareTimeline, onUnload } from '@dcloudio/uni-app'
 import CustomNavBar from '../../components/custom-nav-bar.vue'
 import AppIcon from '@/components/app-icon.vue'
 import { fetchReviewSummary } from '@/utils/api.js'
@@ -459,6 +446,20 @@ const activityId = ref('')
 const groupId = ref('')
 const groupJoinMode = ref('create')
 const groupBuyPurchasable = ref(true)
+const groupBuyActivityStatus = ref('')
+const groupBuyMinPeople = ref(null)
+const seckillPurchasable = ref(true)
+const seckillActivityStatus = ref('')
+const seckillRemainingStock = ref(0)
+const seckillServerOffset = ref(0)
+const seckillClock = ref(Date.now())
+const seckillSession = reactive({
+  id: '',
+  name: '',
+  beginTime: '',
+  endTime: ''
+})
+let seckillClockTimer = null
 const showGroupSelector = ref(false)
 const groupOptionsLoading = ref(false)
 const groupOptionsLoaded = ref(false)
@@ -488,12 +489,128 @@ const detailTabs = [
 ]
 
 const tabsOpacity = computed(() => {
-  return detailScrollTop.value >= 240 ? 1 : 0
+  const fadeStart = 40
+  const fadeEnd = 220
+  const progress = (detailScrollTop.value - fadeStart) / (fadeEnd - fadeStart)
+  return Math.max(0, Math.min(progress, 1))
 })
 
 const totalStock = computed(() => skus.value.reduce((total, sku) => total + Math.max(Number(sku.stock || 0), 0), 0))
+const displayStock = computed(() => scene.value === 'seckill' ? seckillRemainingStock.value : totalStock.value)
+
+const seckillSessionName = computed(() => seckillSession.name || '秒杀场次')
+
+const seckillPhase = computed(() => {
+  if (scene.value !== 'seckill') return 'active'
+  if (seckillRemainingStock.value <= 0) return 'soldout'
+  const now = new Date(seckillClock.value + seckillServerOffset.value)
+  const begin = parseBackendDate(seckillSession.beginTime || activityBeginTime.value)
+  const end = parseBackendDate(seckillSession.endTime || activityEndTime.value)
+  if (begin && now < begin) return 'upcoming'
+  if (end && now > end) return 'ended'
+  if (seckillActivityStatus.value && seckillActivityStatus.value !== '5') return 'ended'
+  return seckillPurchasable.value ? 'active' : 'ended'
+})
+
+const seckillCountdownLabel = computed(() => {
+  if (seckillPhase.value === 'upcoming') return '距本场开始'
+  if (seckillPhase.value === 'active') return '距本场结束'
+  if (seckillPhase.value === 'soldout') return '本场库存'
+  return '本场状态'
+})
+
+const seckillCountdownText = computed(() => {
+  if (seckillPhase.value === 'soldout') return '已售罄'
+  if (seckillPhase.value === 'ended') return '已结束'
+  const target = parseBackendDate(seckillPhase.value === 'upcoming'
+    ? (seckillSession.beginTime || activityBeginTime.value)
+    : (seckillSession.endTime || activityEndTime.value))
+  if (!target) return '-- : -- : --'
+  const seconds = Math.max(Math.floor((target.getTime() - seckillClock.value - seckillServerOffset.value) / 1000), 0)
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.floor((seconds % 3600) / 60)
+  const remainSeconds = seconds % 60
+  return [hours, minutes, remainSeconds].map((value) => String(value).padStart(2, '0')).join(' : ')
+})
+
+const seckillUnavailableTitle = computed(() => {
+  if (seckillPhase.value === 'soldout') return '本场商品已售罄'
+  if (seckillPhase.value === 'upcoming') return '本场秒杀尚未开始'
+  return '本场秒杀已结束'
+})
+
+const isCampaignScene = computed(() => scene.value === 'seckill' || scene.value === 'groupBuy')
+
+const campaignPurchasable = computed(() => {
+  if (!shopPurchasable.value) return false
+  if (scene.value === 'seckill') return seckillPurchasable.value
+  if (scene.value === 'groupBuy') return groupBuyPurchasable.value
+  return true
+})
+
+const buyButtonText = computed(() => {
+  if (!shopPurchasable.value) return '暂停营业'
+  if (scene.value === 'seckill') {
+	    if (!seckillPurchasable.value) return '查看规格'
+	    return '立即抢购'
+	  }
+	  if (scene.value === 'groupBuy' && !groupBuyPurchasable.value) return '查看规格'
+	  if (scene.value === 'groupBuy') return '立即拼团'
+	  return '购买'
+})
+
+const purchaseSheetTitle = computed(() => {
+  if (scene.value === 'seckill') return seckillPurchasable.value ? '秒杀抢购' : seckillUnavailableTitle.value
+  if (scene.value === 'groupBuy') return groupBuyPurchasable.value ? '拼团购买' : '活动已结束'
+  if (purchaseMode.value === 'cart') return '加入购物车'
+  if (purchaseMode.value === 'select') return '选择商品规格'
+  return '立即购买'
+})
+
+const purchaseSheetSubtitle = computed(() => {
+  if (scene.value === 'seckill') return `${seckillSessionName.value} · 每人限购 1 件`
+  if (scene.value === 'groupBuy') {
+    const minPeople = Number(groupBuyMinPeople.value)
+    const peopleText = minPeople > 0 ? `${minPeople} 人成团` : '拼团商品'
+    return groupBuyPurchasable.value ? `${peopleText} · ${groupChoiceText.value}` : `${peopleText} · 规格仅供查看`
+  }
+  return purchaseMode.value === 'cart' ? '选择商品规格和加入数量' : '选择商品规格和购买数量'
+})
+
+const purchaseOriginalPriceText = computed(() => {
+  if (!isCampaignScene.value) return ''
+  const value = Number(getCurrentSkuInfo().originPrice)
+  return Number.isFinite(value) ? value.toFixed(2) : ''
+})
+
+const purchaseSelectedSummary = computed(() => {
+  if (isCampaignScene.value) return selectedSku.value ? `${selectedSku.value.name} · 1 件` : '请选择商品规格'
+  const description = getSelectedSpecDesc()
+  return description ? `${description} · ${selectedQuantity.value} 件` : '请选择商品规格'
+})
+
+const purchaseConfirmDisabled = computed(() => {
+  if (!shopPurchasable.value) return true
+  if (scene.value === 'seckill' && !seckillPurchasable.value) return true
+  if (scene.value === 'groupBuy' && !groupBuyPurchasable.value) return true
+  if (!hasCompleteSpecSelection()) return true
+  return Number(getCurrentSkuInfo().stock || 0) <= 0
+})
+
+const purchaseConfirmText = computed(() => {
+  if (!shopPurchasable.value) return '店铺暂停营业'
+  if (scene.value === 'seckill') return seckillPurchasable.value ? '确认抢购' : seckillUnavailableTitle.value
+  if (scene.value === 'groupBuy') return groupBuyPurchasable.value ? '确认拼团' : '活动已结束'
+  if (purchaseMode.value === 'cart') return '确认加入购物车'
+  if (purchaseMode.value === 'select') return '确定'
+  return '确认，去结算'
+})
 
 const productPriceText = computed(() => {
+  if ((scene.value === 'seckill' || scene.value === 'groupBuy')
+      && selectedSku.value && Number.isFinite(Number(selectedSku.value.price))) {
+    return Number(selectedSku.value.price).toFixed(2)
+  }
   const minPrice = Number(product.value.minPrice)
   const maxPrice = Number(product.value.maxPrice)
   if (!Number.isFinite(minPrice)) {
@@ -504,6 +621,39 @@ const productPriceText = computed(() => {
   }
   return minPrice.toFixed(2)
 })
+
+const seckillOriginPriceText = computed(() => {
+  if (scene.value !== 'seckill') return ''
+  if (selectedSku.value && Number.isFinite(Number(selectedSku.value.originPrice))) {
+    return Number(selectedSku.value.originPrice).toFixed(2)
+  }
+  const prices = skus.value.map((sku) => Number(sku.originPrice)).filter(Number.isFinite)
+  return prices.length ? Math.min(...prices).toFixed(2) : ''
+})
+
+const groupBuyOriginPriceText = computed(() => {
+  if (scene.value !== 'groupBuy') return ''
+  if (selectedSku.value && Number.isFinite(Number(selectedSku.value.originPrice))) {
+    return Number(selectedSku.value.originPrice).toFixed(2)
+  }
+  const prices = skus.value.map((sku) => Number(sku.originPrice)).filter(Number.isFinite)
+  if (!prices.length) return ''
+  const minPrice = Math.min(...prices)
+  const maxPrice = Math.max(...prices)
+  return maxPrice > minPrice ? `${minPrice.toFixed(2)} - ${maxPrice.toFixed(2)}` : minPrice.toFixed(2)
+})
+
+const groupBuyGalleryLabel = computed(() => {
+  if (!groupBuyPurchasable.value) {
+    return groupBuyActivityStatus.value === '6' ? '活动已结束' : '暂不可参与'
+  }
+  const minPeople = Number(groupBuyMinPeople.value)
+  return minPeople > 0 ? `${minPeople}人成团` : '拼团商品'
+})
+
+const selectedSeckillSkuSummary = computed(() => selectedSku.value
+  ? `${selectedSku.value.name} · 1 件`
+  : '请选择商品规格')
 
 const selectedSpecSummary = computed(() => {
   const description = getSelectedSpecDesc()
@@ -557,6 +707,24 @@ function request(options) {
       fail: reject
     })
   })
+}
+
+function parseBackendDate(value) {
+  if (!value) return null
+  const date = new Date(String(value).replace('T', ' ').replace(/-/g, '/'))
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+function formatMoney(value) {
+  return value == null || value === '' || !Number.isFinite(Number(value)) ? '--' : Number(value).toFixed(2)
+}
+
+function startSeckillClock() {
+  if (seckillClockTimer) return
+  seckillClock.value = Date.now()
+  seckillClockTimer = setInterval(() => {
+    seckillClock.value = Date.now()
+  }, 1000)
 }
 
 function buildAuthHeader() {
@@ -619,8 +787,8 @@ function formatReviewDate(value) {
 }
 
 function openSpecChoice() {
-  purchaseMode.value = 'select'
-  showSpec.value = true
+	  purchaseMode.value = isCampaignScene.value && !campaignPurchasable.value ? 'view' : 'select'
+	  showSpec.value = true
 }
 
 function buildSharePath() {
@@ -819,9 +987,30 @@ async function fetchProductDetail(productId, sceneValue) {
       throw new Error((res.data && res.data.message) || '请稍后重试')
     }
 
-    const data = res.data.data || {}
-    product.value = data.product || {}
-    groupBuyPurchasable.value = sceneValue !== 'groupBuy' || data.activityPurchasable === true
+	    const data = res.data.data || {}
+	    product.value = data.product || {}
+	    groupBuyPurchasable.value = sceneValue !== 'groupBuy' || data.activityPurchasable === true
+	    if (sceneValue === 'groupBuy') {
+	      groupBuyActivityStatus.value = String(data.activityStatus || '')
+	      groupBuyMinPeople.value = data.groupBuyMinPeople == null ? null : Number(data.groupBuyMinPeople)
+	    }
+	    if (sceneValue === 'seckill') {
+	      activityId.value = data.activityId == null ? activityId.value : String(data.activityId)
+	      activityBeginTime.value = data.activityBeginTime || activityBeginTime.value
+	      activityEndTime.value = data.activityEndTime || activityEndTime.value
+	      seckillActivityStatus.value = String(data.activityStatus || '')
+	      seckillPurchasable.value = data.activityPurchasable === true
+	      seckillRemainingStock.value = Math.max(Number(data.remainingStock || 0), 0)
+	      Object.assign(seckillSession, {
+	        id: data.sessionId == null ? '' : String(data.sessionId),
+	        name: data.sessionName || '',
+	        beginTime: data.sessionBeginTime || '',
+	        endTime: data.sessionEndTime || ''
+	      })
+	      const serverTime = parseBackendDate(data.serverTime)
+	      seckillServerOffset.value = serverTime ? serverTime.getTime() - Date.now() : 0
+	      startSeckillClock()
+	    }
 
     if (product.value.detailDesc) {
       product.value.detailDesc = processRichText(product.value.detailDesc)
@@ -838,7 +1027,9 @@ async function fetchProductDetail(productId, sceneValue) {
       mainImage: getStoragePreviewUrl(sku.mainImage)
     }))
     shop.value = data.shop || {}
-    selectedSku.value = null
+	    selectedSku.value = (sceneValue === 'seckill' || sceneValue === 'groupBuy')
+	      ? (skus.value.find((sku) => Number(sku.stock || 0) > 0) || null)
+	      : null
     selectedQuantity.value = 1
 
     initSelectedSpecs()
@@ -1064,7 +1255,21 @@ function closeSpecPopup() {
 }
 
 function closeCartPopup() {
-  showCartPopup.value = false
+	  showCartPopup.value = false
+}
+
+function closePurchasePopup() {
+	  showSpec.value = false
+	  showCartPopup.value = false
+}
+
+async function confirmPurchasePopup() {
+	  if (purchaseConfirmDisabled.value) return
+	  if (showCartPopup.value) {
+	    await confirmAddToCart()
+	    return
+	  }
+	  await confirmSpec()
 }
 
 function hasCompleteSpecSelection() {
@@ -1080,13 +1285,17 @@ function validateCurrentSelection() {
     uni.showToast({ title: shopStatusText.value, icon: 'none' })
     return false
   }
-  if (scene.value === 'groupBuy' && !groupBuyPurchasable.value) {
-    uni.showToast({ title: '拼团活动已结束，暂不可购买', icon: 'none' })
-    return false
-  }
-  if ((scene.value === 'seckill' || scene.value === 'groupBuy') && !isWithinActivityTime()) {
-    uni.showToast({
-      title: scene.value === 'seckill' ? '当前不在秒杀活动时间范围内' : '当前不在拼团活动时间范围内',
+	  if (scene.value === 'groupBuy' && !groupBuyPurchasable.value) {
+	    uni.showToast({ title: '拼团活动已结束，暂不可购买', icon: 'none' })
+	    return false
+	  }
+	  if (scene.value === 'seckill' && !seckillPurchasable.value) {
+	    uni.showToast({ title: seckillUnavailableTitle.value, icon: 'none' })
+	    return false
+	  }
+	  if (scene.value === 'groupBuy' && !isWithinActivityTime()) {
+	    uni.showToast({
+	      title: '当前不在拼团活动时间范围内',
       icon: 'none'
     })
     return false
@@ -1100,14 +1309,18 @@ function validateCurrentSelection() {
     return false
   }
 
-  const currentSkuInfo = getCurrentSkuInfo()
+	  const currentSkuInfo = getCurrentSkuInfo()
   if (!currentSkuInfo.id) {
     uni.showToast({
       title: '未找到有效的商品规格',
       icon: 'none'
     })
-    return false
-  }
+	    return false
+	  }
+	  if ((scene.value === 'seckill' || scene.value === 'groupBuy') && Number(currentSkuInfo.stock || 0) <= 0) {
+	    uni.showToast({ title: '当前规格已售罄', icon: 'none' })
+	    return false
+	  }
 
   if (scene.value !== 'seckill' && scene.value !== 'groupBuy' && selectedQuantity.value > currentSkuInfo.stock) {
     uni.showToast({
@@ -1247,11 +1460,16 @@ async function confirmAddToCart() {
 }
 
 function buyNow() {
-  if (!shopPurchasable.value) {
-    uni.showToast({ title: shopStatusText.value, icon: 'none' })
-    return
-  }
-  if (scene.value === 'groupBuy' && groupOptions.hasJoinedActivity) {
+	  if (!shopPurchasable.value) {
+	    uni.showToast({ title: shopStatusText.value, icon: 'none' })
+	    return
+	  }
+	  if (isCampaignScene.value && !campaignPurchasable.value) {
+	    purchaseMode.value = 'view'
+	    showSpec.value = true
+	    return
+	  }
+	  if (scene.value === 'groupBuy' && groupOptions.hasJoinedActivity) {
     uni.showToast({ title: '你已参与本活动的拼团', icon: 'none' })
     openGroupSelector()
     return
@@ -1394,7 +1612,11 @@ function selectSpecOption(specId, optId) {
 }
 
 function selectSku(sku) {
-  selectedSku.value = sku
+	  if (Number(sku.stock || 0) <= 0) {
+	    uni.showToast({ title: '当前规格已售罄', icon: 'none' })
+	    return
+	  }
+	  selectedSku.value = sku
 }
 
 function isWithinActivityTime() {
@@ -1402,7 +1624,11 @@ function isWithinActivityTime() {
     return true
   }
 
-  if (!activityBeginTime.value || !activityEndTime.value) {
+	  if (scene.value === 'seckill' && !seckillPurchasable.value) {
+	    return false
+	  }
+
+	  if (!activityBeginTime.value || !activityEndTime.value) {
     return true
   }
 
@@ -1439,10 +1665,11 @@ function getCurrentSkuInfo() {
       return { id: null, price: null, stock: 0 }
     }
 
-    return {
-      id: selectedSku.value.id,
-      price: selectedSku.value.price,
-      stock: selectedSku.value.stock
+	    return {
+	      id: selectedSku.value.id,
+	      price: selectedSku.value.price,
+	      originPrice: selectedSku.value.originPrice,
+	      stock: selectedSku.value.stock
     }
   }
 
@@ -1567,7 +1794,14 @@ onLoad((options = {}) => {
     groupJoinMode.value = options.groupId ? 'specific' : 'create'
   }
 
-  fetchProductDetail(productId, sceneValue)
+	  fetchProductDetail(productId, sceneValue)
+})
+
+onUnload(() => {
+	  if (seckillClockTimer) {
+	    clearInterval(seckillClockTimer)
+	    seckillClockTimer = null
+	  }
 })
 
 onReady(() => {
@@ -1670,10 +1904,10 @@ onShareTimeline(() => ({
 
 		.group-joined-tip {
 			padding: 24rpx;
-			color: #9a5c21;
+			color: var(--ym-warning);
 			font-size: 26rpx;
 			line-height: 1.6;
-			background: #fff0d9;
+			background: var(--ym-warning-soft);
 			border-radius: 16rpx;
 		}
 
@@ -1782,6 +2016,18 @@ onShareTimeline(() => ({
 		transition: transform 0.2s ease;
 	}
 
+	.product-detail-nav-surface {
+		position: fixed;
+		z-index: 118;
+		top: 0;
+		right: 0;
+		left: 0;
+		background: #fff;
+		box-shadow: 0 8rpx 28rpx rgba(18, 38, 29, .05);
+		pointer-events: none;
+		transition: opacity .2s ease;
+	}
+
 	.floating-section-tabs.visible {
 		transform: translateY(0);
 	}
@@ -1790,12 +2036,12 @@ onShareTimeline(() => ({
 		position: relative;
 		padding: 10rpx 28rpx 14rpx;
 		font-size: 28rpx;
-		color: #666;
+		color: var(--ym-muted);
 		font-weight: 500;
 	}
 
 	.floating-tab-item.active {
-		color: #111;
+		color: var(--ym-ink);
 		font-weight: 600;
 	}
 
@@ -1808,7 +2054,7 @@ onShareTimeline(() => ({
 		width: 42rpx;
 		height: 4rpx;
 		border-radius: 999rpx;
-		background-color: #111;
+		background-color: var(--ym-ink);
 	}
 	
 	.detail-scroll {
@@ -1837,14 +2083,14 @@ onShareTimeline(() => ({
 	
 	.current-price {
 		font-size: 40rpx;
-		color: #ff0000;
+		color: var(--ym-price);
 		font-weight: bold;
 		margin-right: 20rpx;
 	}
 	
 	.original-price {
 		font-size: 28rpx;
-		color: #888;
+		color: var(--ym-muted);
 		text-decoration: line-through;
 	}
 	
@@ -1855,7 +2101,7 @@ onShareTimeline(() => ({
 	
 	.sales-count, .collect-count {
 		font-size: 24rpx;
-		color: #888;
+		color: var(--ym-muted);
 		margin-right: 20rpx;
 	}
 	
@@ -1896,15 +2142,15 @@ onShareTimeline(() => ({
     
     .good-rate {
         font-size: 24rpx;
-        color: #ff5000;
-        background-color: #fff1eb;
+        color: var(--ym-price);
+        background-color: var(--ym-price-soft);
         padding: 2rpx 10rpx;
         border-radius: 20rpx;
     }
     
     .review-more {
         font-size: 24rpx;
-        color: #999;
+        color: var(--ym-muted);
         display: flex;
         align-items: center;
     }
@@ -1924,17 +2170,17 @@ onShareTimeline(() => ({
         height: 40rpx;
         border-radius: 50%;
         margin-right: 10rpx;
-        background-color: #eee;
+        background-color: var(--ym-line);
     }
     
     .rp-name {
         font-size: 24rpx;
-        color: #666;
+        color: var(--ym-muted);
     }
     
     .rp-content {
         font-size: 26rpx;
-        color: #333;
+        color: var(--ym-ink);
         line-height: 1.4;
     }
 
@@ -1945,8 +2191,8 @@ onShareTimeline(() => ({
     .rp-reply {
         padding: 14rpx 16rpx;
         border-radius: 8rpx;
-        background-color: #f7f7f7;
-        color: #666;
+        background-color: var(--ym-surface-subtle);
+        color: var(--ym-muted);
         font-size: 24rpx;
         line-height: 1.5;
     }
@@ -1956,7 +2202,7 @@ onShareTimeline(() => ({
     }
 
     .rp-reply-label {
-        color: #333;
+        color: var(--ym-ink);
         font-weight: 600;
     }
 
@@ -1983,7 +2229,7 @@ onShareTimeline(() => ({
 	.review-empty {
 		padding: 20rpx 0 10rpx;
 		font-size: 26rpx;
-		color: #999;
+		color: var(--ym-muted);
 	}
     
     .text-ellipsis {
@@ -2041,7 +2287,7 @@ onShareTimeline(() => ({
 		left: 0;
 		width: 100%;
 		background-color: #fff;
-		border-top: 1rpx solid #eee;
+		border-top: 1rpx solid var(--ym-line);
 		z-index: 100;
 	}
 	
@@ -2055,13 +2301,13 @@ onShareTimeline(() => ({
 	
 	.cart-item {
 		flex: 2;
-		background-color: #ff9900;
-		color: #fff;
+		background-color: var(--ym-brand-soft);
+		color: var(--ym-brand);
 	}
 	
 	.buy-item {
 		flex: 2;
-		background-color: #ff0000;
+		background-color: var(--ym-brand);
 		color: #fff;
 	}
 	
@@ -2128,22 +2374,22 @@ onShareTimeline(() => ({
 	
 	.popup-price {
 		font-size: 36rpx;
-		color: #ff0000;
+		color: var(--ym-price);
 		margin-bottom: 10rpx;
 	}
 	
 	.popup-spec {
 		font-size: 24rpx;
-		color: #888;
+		color: var(--ym-muted);
 	}
 	
 	.popup-stock {
 		font-size: 24rpx;
-		color: #333;
+		color: var(--ym-ink-secondary);
 	}
 	
 	.popup-stock.out-of-stock {
-		color: #ff0000;
+		color: var(--ym-price);
 	}
 	
 	.spec-options {
@@ -2163,15 +2409,15 @@ onShareTimeline(() => ({
 	
 	.spec-item {
 		padding: 10rpx 20rpx;
-		border: 1rpx solid #eee;
+		border: 1rpx solid var(--ym-line);
 		border-radius: 10rpx;
 		margin-right: 20rpx;
 		margin-bottom: 20rpx;
 	}
 	
 	.spec-item.active {
-		border-color: #ff0000;
-		color: #ff0000;
+		border-color: var(--ym-brand);
+		color: var(--ym-brand);
 	}
 	
 	.spec-item.disabled {
@@ -2199,17 +2445,17 @@ onShareTimeline(() => ({
 	
 	.control-btn {
 		padding: 10rpx 20rpx;
-		border: 1rpx solid #eee;
+		border: 1rpx solid var(--ym-line);
 	}
 	
 	.quantity {
 		padding: 10rpx 30rpx;
-		border-top: 1rpx solid #eee;
-		border-bottom: 1rpx solid #eee;
+		border-top: 1rpx solid var(--ym-line);
+		border-bottom: 1rpx solid var(--ym-line);
 	}
 	
 	.confirm-btn {
-				background-color: #ff0000;
+				background-color: var(--ym-brand);
 				color: #fff;
 				padding: 20rpx;
 				text-align: center;
@@ -2230,14 +2476,14 @@ onShareTimeline(() => ({
 			.sku-item {
 				display: flex;
 				padding: 20rpx;
-				border: 1rpx solid #eee;
+				border: 1rpx solid var(--ym-line);
 				border-radius: 10rpx;
 				align-items: center;
 			}
 			
 			.sku-item.active {
-				border-color: #ff0000;
-				background-color: #fff5f5;
+				border-color: var(--ym-brand);
+				background-color: var(--ym-brand-soft);
 			}
 			
 			.sku-image-container {
@@ -2260,22 +2506,22 @@ onShareTimeline(() => ({
 			.sku-name {
 				font-size: 28rpx;
 				font-weight: bold;
-				color: #333;
+				color: var(--ym-ink);
 			}
 			
 			.sku-price {
 				font-size: 32rpx;
-				color: #ff0000;
+				color: var(--ym-price);
 				font-weight: bold;
 			}
 			
 			.sku-stock {
 				font-size: 24rpx;
-				color: #888;
+				color: var(--ym-muted);
 			}
 			
 			.sku-stock.out-of-stock {
-				color: #ff0000;
+				color: var(--ym-price);
 			}
 </style>
 
@@ -2402,6 +2648,10 @@ onShareTimeline(() => ({
   border-top: 16rpx solid var(--ym-paper);
 }
 
+.review-section-separated .rp-avatar {
+  border-radius: 50%;
+}
+
 .review-header {
   padding-bottom: 18rpx;
   border-bottom: 1rpx solid #edf0ed;
@@ -2453,7 +2703,7 @@ onShareTimeline(() => ({
   grid-template-columns: repeat(3, 1fr);
   box-sizing: border-box;
   padding: 0;
-  background: #fff;
+  background: transparent;
 }
 
 .floating-tab-item {
@@ -2709,7 +2959,7 @@ onShareTimeline(() => ({
 }
 
 .detail-side-action.active {
-  background: var(--ym-price-soft);
+  background: transparent;
 }
 
 .price-section {
@@ -2719,7 +2969,7 @@ onShareTimeline(() => ({
 
 .current-price {
   margin-right: 0;
-  font-size: 44rpx;
+  font-size: 56rpx;
 }
 
 .sales-info {
@@ -2728,7 +2978,7 @@ onShareTimeline(() => ({
   justify-content: space-between;
   gap: 20rpx;
   margin-top: 24rpx;
-  padding-top: 20rpx;
+  padding: 20rpx 0;
   border-top: 1rpx solid var(--ym-line);
 }
 
@@ -2742,7 +2992,7 @@ onShareTimeline(() => ({
 
 .name-section {
   display: flex;
-  padding: 8rpx 32rpx 30rpx;
+  padding: 8rpx 32rpx 0;
   flex-direction: column;
   gap: 12rpx;
   background: var(--ym-surface);
@@ -2850,6 +3100,7 @@ onShareTimeline(() => ({
   height: 76rpx;
   flex: 0 0 76rpx;
   margin-right: 0;
+  border-radius: 50%;
 }
 
 .rp-name {
@@ -2981,6 +3232,18 @@ onShareTimeline(() => ({
   grid-template-columns: 96rpx minmax(0, 1fr);
 }
 
+.bottom-bar.campaign-bottom-bar.group-buy-bottom-bar {
+  min-height: 120rpx;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding: 18rpx 24rpx calc(18rpx + env(safe-area-inset-bottom));
+}
+
+.bottom-bar.group-buy-bottom-bar .buy-item {
+  height: 84rpx;
+  border-radius: 14rpx;
+}
+
 .bottom-bar .bar-item {
   display: flex;
   min-width: 0;
@@ -3007,5 +3270,499 @@ onShareTimeline(() => ({
 .bottom-bar .buy-item {
   color: #fff;
   background: var(--ym-brand);
+}
+
+/* 秒杀详情：复用商品详情结构，仅增加活动状态和抢购信息。 */
+.seckill-detail-band {
+  display: flex;
+  min-height: 110rpx;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  padding: 18rpx 32rpx;
+  color: #fff;
+  background: var(--ym-price);
+}
+
+.seckill-band-session,
+.seckill-band-countdown {
+  display: flex;
+  flex-direction: column;
+  gap: 7rpx;
+}
+
+.seckill-band-countdown { align-items: flex-end; }
+.seckill-session-name { font-size: 28rpx; font-weight: 700; }
+.seckill-band-label,
+.seckill-band-countdown > text:first-child { color: rgba(255, 255, 255, .82); font-size: 21rpx; }
+.seckill-countdown-value { font-size: 27rpx; font-weight: 700; letter-spacing: 1rpx; }
+
+.seckill-origin-price {
+  margin-left: 16rpx;
+  color: var(--ym-muted);
+  font-size: 24rpx;
+  text-decoration: line-through;
+}
+
+.seckill-rule-strip {
+  display: grid;
+  grid-template-columns: 64rpx minmax(0, 1fr);
+  align-items: center;
+  gap: 20rpx;
+  margin-top: 0;
+  padding: 24rpx 32rpx;
+  border-top: 0;
+  border-bottom: 16rpx solid var(--ym-paper);
+  background: #fff;
+}
+
+.group-buy-base-section {
+  border-bottom: 16rpx solid var(--ym-paper);
+}
+
+.group-buy-base-section .product-swiper,
+.group-buy-base-section .product-image-placeholder {
+  height: 588rpx;
+}
+
+.group-buy-base-section .name-section {
+  padding-bottom: 30rpx;
+}
+
+/* 拼团详情：保留商品详情骨架，仅替换拼团专属信息与交互区块。 */
+.group-buy-gallery-badge {
+  position: absolute;
+  z-index: 5;
+  right: 24rpx;
+  bottom: 24rpx;
+  padding: 8rpx 16rpx;
+  color: var(--ym-price);
+  border: 1rpx solid var(--ym-price);
+  border-radius: 10rpx;
+  background: rgba(255, 255, 255, .94);
+  font-size: 22rpx;
+  font-weight: 600;
+}
+
+.group-buy-gallery-badge.ended {
+  color: var(--ym-muted);
+  border-color: var(--ym-line);
+}
+
+.group-buy-origin-price {
+  margin-left: 16rpx;
+  color: var(--ym-muted);
+  font-size: 24rpx;
+  text-decoration: line-through;
+}
+
+.group-buy-fulfillment-note {
+  color: var(--ym-muted);
+  font-size: 25rpx;
+  line-height: 1.55;
+}
+
+.group-buy-method-row,
+.group-buy-rule-section {
+  box-sizing: border-box;
+  border-top: 16rpx solid var(--ym-paper);
+  background: var(--ym-surface);
+}
+
+.group-buy-method-row {
+  display: flex;
+  min-height: 112rpx;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24rpx;
+  padding: 22rpx 32rpx;
+}
+
+.group-buy-method-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 9rpx;
+}
+
+.group-buy-section-label {
+  color: var(--ym-muted);
+  font-size: 21rpx;
+}
+
+.group-buy-method-value {
+  overflow: hidden;
+  color: var(--ym-ink);
+  font-size: 26rpx;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-buy-rule-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  padding: 26rpx 32rpx;
+}
+
+.group-buy-section-title {
+  color: var(--ym-ink);
+  font-size: 27rpx;
+  font-weight: 700;
+}
+
+.group-buy-rule-copy {
+  color: var(--ym-muted);
+  font-size: 23rpx;
+  line-height: 1.6;
+}
+
+.seckill-rule-icon {
+  display: flex;
+  width: 64rpx;
+  height: 64rpx;
+  align-items: center;
+  justify-content: center;
+  border-radius: 18rpx;
+  background: var(--ym-brand-soft);
+}
+
+.seckill-rule-title,
+.seckill-rule-copy { display: block; }
+.seckill-rule-title { color: var(--ym-ink); font-size: 25rpx; font-weight: 700; }
+.seckill-rule-copy { margin-top: 7rpx; color: var(--ym-muted); font-size: 21rpx; line-height: 1.5; }
+.seckill-unavailable { background: var(--ym-price-soft); color: var(--ym-price); }
+.seckill-unavailable .product-shop-closed-copy { color: var(--ym-muted); }
+
+.seckill-sku-list .sku-items {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16rpx;
+}
+
+.seckill-sku-list .sku-item {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 72rpx minmax(0, 1fr);
+  gap: 14rpx;
+  margin: 0;
+  padding: 16rpx;
+  border: 1rpx solid var(--ym-line);
+  background: #fff;
+}
+
+.seckill-sku-list .sku-item.disabled {
+  color: var(--ym-muted);
+  background: var(--ym-surface-subtle);
+  opacity: .7;
+}
+
+.seckill-sku-list .sku-image-container,
+.seckill-sku-list .sku-image { width: 72rpx !important; height: 72rpx !important; }
+.seckill-sku-list .sku-info { display: flex; min-width: 0; flex-direction: column; gap: 5rpx; }
+.seckill-sku-list .sku-name { overflow: hidden; font-size: 22rpx; text-overflow: ellipsis; white-space: nowrap; }
+.sku-meta-row { display: flex; align-items: baseline; gap: 7rpx; }
+.sku-price { color: var(--ym-price); font-size: 23rpx; font-weight: 700; }
+.sku-origin-price { color: var(--ym-muted); font-size: 20rpx; text-decoration: line-through; }
+.seckill-sku-list .sku-stock { font-size: 20rpx; }
+
+/* 三种商品场景共用的购买弹层。 */
+.purchase-popup-content {
+  max-height: 78vh;
+  overflow-y: auto;
+  padding: 20rpx 32rpx calc(72rpx + env(safe-area-inset-bottom));
+  border-radius: 36rpx 36rpx 0 0;
+}
+
+.seckill-purchase-popup {
+  padding-bottom: 24rpx;
+  padding-bottom: max(24rpx, env(safe-area-inset-bottom));
+}
+
+.group-buy-purchase-popup {
+  padding-bottom: 24rpx;
+  padding-bottom: max(24rpx, env(safe-area-inset-bottom));
+}
+
+.purchase-sheet-handle {
+  width: 68rpx;
+  height: 6rpx;
+  margin: 0 auto 26rpx;
+  border-radius: 6rpx;
+  background: #ccd5cf;
+}
+
+.purchase-sheet-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 28rpx;
+  padding-right: 84rpx;
+}
+
+.purchase-sheet-heading > view {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.purchase-sheet-title {
+  color: var(--ym-ink);
+  font-size: 32rpx;
+  font-weight: 700;
+}
+
+.purchase-sheet-subtitle {
+  color: var(--ym-muted);
+  font-size: 20rpx;
+}
+
+.purchase-popup-content .close-btn {
+  top: 28rpx;
+  right: 32rpx;
+  display: flex;
+  width: 60rpx;
+  height: 60rpx;
+  align-items: center;
+  justify-content: center;
+  color: var(--ym-muted);
+  border-radius: 50%;
+  background: var(--ym-surface-subtle);
+}
+
+.purchase-popup-content .popup-header {
+  display: grid;
+  grid-template-columns: 176rpx minmax(0, 1fr);
+  gap: 22rpx;
+  margin-bottom: 0;
+  padding-bottom: 28rpx;
+  border-bottom: 1rpx solid var(--ym-line);
+}
+
+.purchase-popup-content .popup-image {
+  width: 176rpx;
+  height: 176rpx;
+  margin-right: 0;
+}
+
+.purchase-popup-content .popup-info {
+  min-width: 0;
+  gap: 10rpx;
+}
+
+.popup-price-row {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 14rpx;
+}
+
+.purchase-popup-content .popup-price {
+  margin-bottom: 0;
+  font-size: 42rpx;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.popup-origin-price {
+  color: var(--ym-muted);
+  font-size: 20rpx;
+  text-decoration: line-through;
+}
+
+.purchase-popup-content .popup-stock,
+.purchase-popup-content .popup-spec {
+  overflow: hidden;
+  font-size: 20rpx;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seckill-purchase-popup .campaign-sku-list {
+  margin: 32rpx 0 0;
+}
+
+.seckill-purchase-popup .spec-title {
+  display: block;
+  margin-bottom: 16rpx;
+  font-size: 22rpx;
+  line-height: 1.4;
+}
+
+.group-buy-purchase-popup .campaign-sku-list {
+  margin: 32rpx 0 0;
+}
+
+.group-buy-purchase-popup .spec-title {
+  display: block;
+  margin-bottom: 16rpx;
+  font-size: 22rpx;
+  line-height: 1.4;
+}
+
+.campaign-sku-list .sku-items {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16rpx;
+}
+
+.campaign-sku-list .sku-item {
+  display: flex;
+  height: 96rpx;
+  min-height: 96rpx;
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: center;
+  flex-direction: column;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 10rpx 22rpx;
+  border: 1rpx solid var(--ym-line);
+  border-radius: var(--ym-radius-control);
+  background: #fff;
+}
+
+.campaign-sku-list .sku-item.active {
+  color: var(--ym-brand);
+  border-color: var(--ym-brand);
+  background: var(--ym-brand-soft);
+}
+
+.campaign-sku-list .sku-item.disabled {
+  color: var(--ym-muted);
+  background: var(--ym-surface-subtle);
+  opacity: .7;
+}
+
+.campaign-sku-list .sku-info {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.campaign-sku-list .sku-name {
+  overflow: hidden;
+  color: var(--ym-ink);
+  font-size: 22rpx;
+  font-weight: 500;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.campaign-sku-summary {
+  overflow: hidden;
+  color: var(--ym-muted);
+  font-size: 20rpx;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.campaign-sku-list .sku-item.active .campaign-sku-summary { color: var(--ym-brand); }
+
+.campaign-sku-list .sku-item.active .sku-name { font-weight: 600; }
+
+.purchase-group-context {
+  display: grid;
+  grid-template-columns: 64rpx minmax(0, 1fr);
+  align-items: center;
+  gap: 18rpx;
+  margin-top: 26rpx;
+  padding: 20rpx 24rpx;
+  border-radius: 18rpx;
+  background: var(--ym-brand-soft);
+}
+
+.group-buy-purchase-popup .purchase-group-context {
+  grid-template-columns: 68rpx minmax(0, 1fr);
+  gap: 20rpx;
+  margin-top: 32rpx;
+}
+
+.purchase-group-context > view {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 7rpx;
+}
+
+.purchase-group-context text:first-child {
+  color: var(--ym-ink);
+  font-size: 24rpx;
+  font-weight: 700;
+}
+
+.purchase-group-context text:last-child {
+  color: var(--ym-muted);
+  font-size: 20rpx;
+  line-height: 1.5;
+}
+
+.group-buy-purchase-popup .purchase-group-context text:first-child {
+  font-size: 24rpx;
+}
+
+.group-buy-purchase-popup .purchase-group-context text:last-child {
+  font-size: 20rpx;
+  line-height: 1.45;
+}
+
+.campaign-fixed-quantity {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8rpx 24rpx;
+  align-items: center;
+  margin: 36rpx 0 0;
+}
+
+.group-buy-purchase-popup .campaign-fixed-quantity .quantity-title {
+  font-size: 22rpx;
+}
+
+.fixed-quantity-copy {
+  display: flex;
+  align-items: flex-end;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.fixed-quantity-copy text:first-child {
+  color: var(--ym-ink);
+  font-size: 22rpx;
+  font-weight: 700;
+}
+
+.fixed-quantity-copy text:last-child {
+  color: var(--ym-muted);
+  font-size: 20rpx;
+}
+
+.bottom-bar .buy-item.readonly {
+  color: var(--ym-brand);
+  background: var(--ym-brand-soft);
+}
+
+.purchase-popup-content .confirm-btn {
+  display: flex;
+  height: 88rpx;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  margin-top: 36rpx;
+  padding: 0;
+  font-size: 24rpx;
+  font-weight: 700;
+}
+
+.purchase-popup-content .confirm-btn.disabled {
+  color: var(--ym-muted) !important;
+  background: var(--ym-surface-subtle) !important;
 }
 </style>
