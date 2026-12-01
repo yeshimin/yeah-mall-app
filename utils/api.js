@@ -2,7 +2,7 @@
 import { getToken, handleAuthFailure } from './auth.js';
 import { BASE_API } from './config.js';
 
-function createRequestHeader(includeContentType = true) {
+function createRequestHeader(includeContentType = true, extraHeaders = {}) {
   const header = {}
   if (includeContentType) {
     header['Content-Type'] = 'application/json'
@@ -11,7 +11,23 @@ function createRequestHeader(includeContentType = true) {
   if (token) {
     header.Authorization = `Bearer ${token}`
   }
-  return header
+  return { ...header, ...extraHeaders }
+}
+
+// 后端 @Idempotent 仅接受 UUID 格式；兼容没有 Web Crypto 的小程序运行环境。
+export function createIdempotencyKey() {
+  const bytes = new Uint8Array(16)
+  if (globalThis.crypto && typeof globalThis.crypto.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(bytes)
+  } else {
+    for (let index = 0; index < bytes.length; index += 1) {
+      bytes[index] = Math.floor(Math.random() * 256)
+    }
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
 // Function to fetch product category tree
@@ -185,6 +201,43 @@ export const genPayInfo = (orderId) => {
   });
 };
 
+export const fetchMockPayConfig = () => new Promise((resolve, reject) => {
+  uni.request({
+    url: `${BASE_API}/app/order/mockPayConfig`,
+    method: 'GET',
+    header: createRequestHeader(),
+    success: (res) => {
+      if (res.statusCode === 401 || (res.data && res.data.code === 401)) {
+        handleAuthFailure()
+        reject(new Error('AUTH_401'))
+        return
+      }
+      if (res.statusCode === 200 && res.data.code === 0) resolve(res.data.data)
+      else reject(new Error(res.data.message || '获取模拟支付配置失败'))
+    },
+    fail: reject
+  })
+})
+
+export const mockPayOrder = (orderId) => new Promise((resolve, reject) => {
+  uni.request({
+    url: `${BASE_API}/app/order/mockPay`,
+    method: 'POST',
+    header: createRequestHeader(),
+    data: { orderId },
+    success: (res) => {
+      if (res.statusCode === 401 || (res.data && res.data.code === 401)) {
+        handleAuthFailure()
+        reject(new Error('AUTH_401'))
+        return
+      }
+      if (res.statusCode === 200 && res.data.code === 0) resolve(res.data.data)
+      else reject(new Error(res.data.message || '模拟支付失败'))
+    },
+    fail: reject
+  })
+})
+
 // 获取支付信息接口（与genPayInfo功能相同，用于兼容旧代码）
 export const fetchPaymentInfo = (orderId) => {
   return new Promise((resolve, reject) => {
@@ -339,15 +392,12 @@ export const fetchOrderPreview = (items) => {
 };
 
 // Function to submit order
-export const submitOrder = (data) => {
+export const submitOrder = (data, idempotencyKey = createIdempotencyKey(), extraHeaders = {}) => {
   return new Promise((resolve, reject) => {
     uni.request({
       url: `${BASE_API}/app/order/submit`,
       method: 'POST',
-      header: {
-        'Authorization': `Bearer ${getToken()}`,
-        'Content-Type': 'application/json'
-      },
+      header: createRequestHeader(true, { 'Idempotency-Key': idempotencyKey, ...extraHeaders }),
       data: data,
       success: (res) => {
         // 全局认证失败处理
@@ -851,6 +901,31 @@ export const applyRefund = (payload) => {
   });
 };
 
+// 回填退货物流（退货退款且商家已同意后）
+export const submitReturnLogistics = (payload) => {
+  return new Promise((resolve, reject) => {
+    uni.request({
+      url: `${BASE_API}/app/order/submitReturnLogistics`,
+      method: 'POST',
+      header: createRequestHeader(),
+      data: payload,
+      success: (res) => {
+        if (res.statusCode === 401 || (res.data && res.data.code === 401)) {
+          handleAuthFailure()
+          reject(new Error('AUTH_401'))
+          return
+        }
+        if (res.statusCode === 200 && res.data.code === 0) {
+          resolve(res.data.data)
+        } else {
+          reject(new Error(res.data.message || '提交退货物流失败'))
+        }
+      },
+      fail: reject
+    })
+  })
+}
+
 // 获取订单详情
 export const fetchOrderDetail = (orderId) => {
   return new Promise((resolve, reject) => {
@@ -952,12 +1027,13 @@ export const submitReview = (data) => {
 };
 
 // 上传图片
-export const uploadImage = (filePath) => {
+export const uploadImage = (filePath, scene = 'APP_IMAGE') => {
   return new Promise((resolve, reject) => {
     uni.uploadFile({
       url: `${BASE_API}/app/storage/upload`,
       filePath: filePath,
       name: 'file',
+      formData: { scene },
       header: createRequestHeader(false),
       success: (res) => {
         if (res.statusCode === 401 || (JSON.parse(res.data) && JSON.parse(res.data).code === 401)) {
@@ -1184,6 +1260,16 @@ export const fetchUserDetail = () => {
     });
   });
 };
+
+// 获取会员等级列表
+export const fetchMemberLevels = () => requestWithAuth('/app/member/level/list')
+
+// 获取会员成长值流水
+export const fetchGrowthLedger = (params = {}) => requestWithAuth('/app/member/growthLedger', {
+  current: 1,
+  size: 10,
+  ...params
+})
 
 // 获取积分概览
 export const fetchPointsOverview = () => requestWithAuth('/app/memberPoints/overview')

@@ -50,15 +50,15 @@
       <!-- 快捷入口列表 -->
       <view>
         <!-- 遍历每一行 -->
-        <view 
-          v-for="(row, rowIndex) in quickLinkRows" 
+        <view
+          v-for="(row, rowIndex) in quickLinkRows"
           :key="rowIndex"
           class="quick-link-row"
           :style="{ display: 'flex', justifyContent: 'flex-start' }"
         >
           <!-- 遍历行内每个快捷入口 -->
-          <view 
-            class="quick-link-item" 
+          <view
+            class="quick-link-item"
             :class="`quick-link-tone-${getQuickLinkTone(link)}`"
             v-for="link in row.items"
             :key="link.id"
@@ -93,8 +93,8 @@
             <text class="quick-link-text" :user-select="false">{{ link.name }}</text>
           </view>
           <!-- 填充空白项，确保对齐 -->
-          <view 
-            v-for="i in (row.maxCount - row.items.length)" 
+          <view
+            v-for="i in (row.maxCount - row.items.length)"
             :key="`empty-${rowIndex}-${i}`"
             :style="{ width: `${100 / row.maxCount}%` }"
           ></view>
@@ -138,9 +138,9 @@
       />
       <view v-else class="waterfall-container">
         <view class="waterfall-column">
-          <view 
-            class="product-item" 
-            v-for="product in leftColumnProducts" 
+          <view
+            class="product-item"
+            v-for="product in leftColumnProducts"
             :key="product.id"
             @click="goToProduct(product.id)"
           >
@@ -172,9 +172,9 @@
           </view>
         </view>
         <view class="waterfall-column">
-          <view 
-            class="product-item" 
-            v-for="product in rightColumnProducts" 
+          <view
+            class="product-item"
+            v-for="product in rightColumnProducts"
             :key="product.id"
             @click="goToProduct(product.id)"
           >
@@ -213,9 +213,9 @@
     <!-- 促销活动 -->
     <view v-if="promotions.length > 0" class="section">
       <scroll-view class="promotion-list" scroll-x>
-        <view 
-          class="promotion-item" 
-          v-for="promotion in promotions" 
+        <view
+          class="promotion-item"
+          v-for="promotion in promotions"
           :key="promotion.id"
         >
           <image class="promotion-image" :src="promotion.image" />
@@ -379,10 +379,13 @@ function navigateToInternalPage(target) {
   }
 
   const pagePath = url.split('?')[0]
+  const handleFail = () => {
+    uni.showToast({ title: '页面暂未开放', icon: 'none' })
+  }
   if (TAB_BAR_PAGE_PATHS.has(pagePath)) {
-    uni.switchTab({ url: pagePath })
+    uni.switchTab({ url: pagePath, fail: handleFail })
   } else {
-    uni.navigateTo({ url })
+    uni.navigateTo({ url, fail: handleFail })
   }
   return true
 }

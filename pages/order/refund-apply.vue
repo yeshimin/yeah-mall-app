@@ -19,11 +19,14 @@
         </view>
       </view>
 
-      <view class="form-section">
-        <view class="section-title">退款信息</view>
-        <view class="form-row static-row">
-          <text>退款方式</text>
-          <text class="form-value">仅退款</text>
+      <view v-if="!isReturnLogisticsMode" class="form-section">
+        <view class="section-title">售后信息</view>
+        <view class="form-row picker-row" @click="refundTypeSheetVisible = true">
+          <text>售后类型 <text class="required">*</text></text>
+          <view>
+            <text class="form-value">{{ selectedRefundType.label }}</text>
+            <AppIcon name="chevron" tone="muted" :size="28" />
+          </view>
         </view>
         <view class="form-row picker-row" @click="reasonSheetVisible = true">
           <text>退款原因 <text class="required">*</text></text>
@@ -36,7 +39,34 @@
         </view>
       </view>
 
-      <view class="form-section description-section">
+      <view v-if="isReturnLogisticsMode" class="form-section logistics-section">
+        <view class="section-title">退货物流</view>
+        <view class="field-heading">
+          <text>物流公司编码 <text class="required">*</text></text>
+          <text>请填写商家提供的编码</text>
+        </view>
+        <input
+          v-model="deliveryProviderCode"
+          class="text-input"
+          maxlength="64"
+          placeholder="如：SF（以商家配置为准）"
+          placeholder-class="placeholder"
+        />
+        <view class="field-heading tracking-heading">
+          <text>退货物流单号 <text class="required">*</text></text>
+          <text>最多 32 个字符</text>
+        </view>
+        <input
+          v-model="trackingNo"
+          class="text-input"
+          maxlength="32"
+          placeholder="请填写退货物流单号"
+          placeholder-class="placeholder"
+        />
+        <text class="logistics-tip">商家同意退货后，请按约定地址寄回商品，并在退款详情中提交物流信息。</text>
+      </view>
+
+      <view v-if="!isReturnLogisticsMode" class="form-section description-section">
         <view class="field-heading">
           <text>补充说明</text>
           <text>选填</text>
@@ -70,9 +100,34 @@
 
       <view class="submit-placeholder" />
       <view class="submit-bar">
-        <button :disabled="submitting || uploadingCount > 0" @click="submitRefund">
+        <button :disabled="submitting || uploadingCount > 0 || (isReturnLogisticsMode && !canSubmitReturnLogistics)" @click="submitRefund">
           {{ submitButtonText }}
         </button>
+      </view>
+
+      <view v-if="refundTypeSheetVisible" class="sheet-mask" @click="refundTypeSheetVisible = false">
+        <view class="reason-sheet" @click.stop>
+          <view class="sheet-handle" />
+          <view class="sheet-header">
+            <text>选择售后类型</text>
+            <view class="sheet-close" @click="refundTypeSheetVisible = false">×</view>
+          </view>
+          <view class="reason-options">
+            <view
+              v-for="type in refundTypes"
+              :key="type.value"
+              class="reason-option"
+              :class="{ active: refundType === type.value }"
+              @click="selectRefundType(type)"
+            >
+              <view class="refund-type-copy">
+                <text>{{ type.label }}</text>
+                <text>{{ type.description }}</text>
+              </view>
+              <AppIcon v-if="refundType === type.value" name="check" tone="brand" :size="32" />
+            </view>
+          </view>
+        </view>
       </view>
 
       <view v-if="reasonSheetVisible" class="sheet-mask" @click="reasonSheetVisible = false">
@@ -104,7 +159,7 @@
 import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import AppIcon from '@/components/app-icon.vue'
-import { applyRefund, fetchOrderDetail, uploadImage } from '@/utils/api.js'
+import { applyRefund, fetchOrderDetail, submitReturnLogistics, uploadImage } from '@/utils/api.js'
 import { getStoragePreviewUrl } from '@/utils/config.js'
 
 const refundReasons = [
@@ -122,7 +177,15 @@ const refundReasons = [
 const orderId = ref('')
 const order = ref({})
 const products = ref([])
+const refundTypes = [
+  { value: 1, label: '仅退款', description: '无需退货，商家审核后原路退款' },
+  { value: 2, label: '退货退款', description: '商家同意后寄回商品，确认收货后退款' }
+]
 const selectedReason = ref('')
+const refundType = ref(1)
+const refundTypeSheetVisible = ref(false)
+const deliveryProviderCode = ref('')
+const trackingNo = ref('')
 const description = ref('')
 const images = ref([])
 const loading = ref(true)
@@ -149,11 +212,27 @@ const totalQuantity = computed(() => products.value.reduce(
   (total, item) => total + Number(item.quantity || 0), 0
 ))
 const isReapply = computed(() => String(order.value.refundStatus || '') === '4')
+const isReturnRefund = computed(() => String(order.value.refundStatus || '') === '2'
+  ? Number(order.value.refundType) === 2
+  : refundType.value === 2)
+const isReturnLogisticsMode = computed(() => isReturnRefund.value && String(order.value.refundStatus || '') === '2')
+const canSubmitReturnLogistics = computed(() => isReturnLogisticsMode.value
+  && !String(order.value.returnTrackingNo || '').trim())
+const selectedRefundType = computed(() => refundTypes.find((type) => type.value === refundType.value) || refundTypes[0])
 const submitButtonText = computed(() => {
   if (submitting.value) return '提交中...'
   if (uploadingCount.value > 0) return '图片上传中...'
+  if (canSubmitReturnLogistics.value) return '提交退货物流'
+  if (isReturnLogisticsMode.value) return '退货物流已提交'
+  if (isReturnRefund.value) return isReapply.value ? '重新提交退货退款' : '提交退货退款'
   return isReapply.value ? '重新提交申请' : '提交申请'
 })
+
+function selectRefundType(type) {
+  refundType.value = type.value
+  refundTypeSheetVisible.value = false
+}
+
 function selectReason(reason) {
   selectedReason.value = reason
   reasonSheetVisible.value = false
@@ -176,7 +255,7 @@ function chooseImages() {
       uploadingCount.value += selected.length
       await Promise.all(selected.map(async (image) => {
         try {
-          const fileKey = await uploadImage(image.localPath)
+          const fileKey = await uploadImage(image.localPath, 'APP_AFTER_SALE')
           const tracked = images.value.find((item) => item.id === image.id)
           if (tracked) tracked.fileKey = fileKey
         } catch (error) {
@@ -219,6 +298,9 @@ async function loadOrder() {
     order.value = data?.order || {}
     products.value = data?.shopProducts || []
     selectedReason.value = order.value.refundApplyReason || ''
+    refundType.value = Number(order.value.refundType) === 2 ? 2 : 1
+    deliveryProviderCode.value = order.value.returnDeliveryProviderCode || ''
+    trackingNo.value = order.value.returnTrackingNo || ''
     description.value = order.value.refundApplyDescription || ''
     images.value = (data?.refundImages || []).map((fileKey, index) => ({
       id: `saved-${index}-${fileKey}`,
@@ -234,6 +316,36 @@ async function loadOrder() {
 }
 
 async function submitRefund() {
+  if (canSubmitReturnLogistics.value) {
+    const providerCode = deliveryProviderCode.value.trim()
+    const returnTrackingNo = trackingNo.value.trim()
+    if (!providerCode) {
+      uni.showToast({ title: '请填写退货物流公司编码', icon: 'none' })
+      return
+    }
+    if (!returnTrackingNo) {
+      uni.showToast({ title: '请填写退货物流单号', icon: 'none' })
+      return
+    }
+    submitting.value = true
+    try {
+      await submitReturnLogistics({
+        orderId: orderId.value,
+        deliveryProviderCode: providerCode,
+        trackingNo: returnTrackingNo
+      })
+      uni.showToast({ title: '退货物流已提交', icon: 'success' })
+      setTimeout(() => {
+        uni.redirectTo({ url: `/pages/order/refund-detail?orderId=${encodeURIComponent(orderId.value)}` })
+      }, 800)
+    } catch (error) {
+      uni.showToast({ title: error?.message || '退货物流提交失败', icon: 'none' })
+    } finally {
+      submitting.value = false
+    }
+    return
+  }
+
   if (!selectedReason.value) {
     uni.showToast({ title: '请选择退款原因', icon: 'none' })
     return
@@ -247,11 +359,12 @@ async function submitRefund() {
   try {
     await applyRefund({
       orderId: orderId.value,
+      refundType: refundType.value,
       reason: selectedReason.value,
       description: description.value.trim(),
       images: images.value.map((image) => image.fileKey)
     })
-    uni.showToast({ title: isReapply.value ? '退款申请已重新提交' : '退款申请已提交', icon: 'success' })
+    uni.showToast({ title: isReturnRefund.value ? '退货退款申请已提交' : (isReapply.value ? '退款申请已重新提交' : '退款申请已提交'), icon: 'success' })
     setTimeout(() => {
       uni.redirectTo({ url: `/pages/order/refund-detail?orderId=${encodeURIComponent(orderId.value)}` })
     }, 800)
@@ -409,6 +522,42 @@ onLoad((options = {}) => {
 
 .placeholder {
   color: var(--ym-muted);
+}
+
+.text-input {
+  width: 100%;
+  height: 80rpx;
+  box-sizing: border-box;
+  margin-top: 16rpx;
+  padding: 0 20rpx;
+  border-radius: 16rpx;
+  color: var(--ym-ink);
+  background: var(--ym-surface-subtle);
+  font-size: 26rpx;
+}
+
+.tracking-heading {
+  margin-top: 28rpx;
+}
+
+.logistics-tip {
+  display: block;
+  margin-top: 24rpx;
+  color: var(--ym-muted);
+  font-size: 21rpx;
+  line-height: 1.6;
+}
+
+.refund-type-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.refund-type-copy text:last-child {
+  color: var(--ym-muted);
+  font-size: 21rpx;
 }
 
 .description-section {

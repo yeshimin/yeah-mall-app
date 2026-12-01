@@ -33,6 +33,7 @@
 			<navigator class="agreement-link" url="/pages/profile/about?type=legal" @click.stop>服务协议与隐私政策</navigator>
 		</view>
 		<button class="auth-submit" :disabled="registering" @click="handleRegister">{{ registering ? '注册中...' : '注册并登录' }}</button>
+		<view class="auth-skip" role="button" hover-class="auth-skip--pressed" @click="handleSkip">先逛逛，稍后注册</view>
 		<view class="auth-switch"><text>已有会员账号？</text><navigator url="/pages/login/index">去登录</navigator></view>
 	</view>
 </template>
@@ -41,9 +42,15 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { BASE_API, getStoragePreviewUrl } from '@/utils/config.js'
+import { skipAuthToBrowse } from '@/utils/auth.js'
 import { ensureMallAppContext, getMallAppContext, isShopAppBuild } from '@/utils/mall-app-context.js'
 import wsManager from '@/utils/websocket.js'
 import { bindCurrentWxIdentity } from '@/utils/wx-identity.js'
+import {
+  captureInviteCodeFromQuery,
+  clearPendingInviteCode,
+  getPendingInviteCode
+} from '@/utils/distribution.js'
 
 const mobile = ref('')
 const smsCode = ref('')
@@ -90,6 +97,12 @@ function startCountdown() {
     }
     clearTimer()
   }, 1000)
+}
+
+function handleSkip() {
+  // 跳过注册：原页面可匿名浏览则退回原页面，否则回首页。
+  // 不清理 pendingInviteCode，之后登录/注册仍会带上并绑定邀请关系。
+  skipAuthToBrowse()
 }
 
 function sendCode() {
@@ -160,11 +173,13 @@ function handleRegister() {
     data: {
       mobile: mobile.value,
       smsCode: smsCode.value,
-      terminal: 'app'
+      terminal: 'app',
+      ...(getPendingInviteCode() ? { inviteCode: getPendingInviteCode() } : {})
     },
     success: (res) => {
       const token = res.data && res.data.data && res.data.data.token
       if (res.data && res.data.code === 0 && token) {
+        clearPendingInviteCode()
         persistUserInfo(token)
         uni.showToast({ title: '注册并登录成功', icon: 'success' })
         wsManager.init()
@@ -193,7 +208,8 @@ function handleRegister() {
   })
 }
 
-onLoad(() => {
+onLoad((options = {}) => {
+  captureInviteCodeFromQuery(options)
   if (shopApp) {
     ensureMallAppContext().then((value) => {
       mallAppContext.value = value
@@ -240,6 +256,8 @@ onBeforeUnmount(() => {
 .auth-submit { width: 100%; height: 88rpx; margin-top: 28rpx; border-radius: 20rpx; color: #fff; background: var(--ym-brand); font-size: 28rpx; font-weight: 700; line-height: 88rpx; }
 .auth-submit[disabled] { color: rgba(255,255,255,.82); background: var(--ym-brand-disabled); }
 .auth-submit::after { border: 0; }
+.auth-skip { display: flex; height: 76rpx; align-items: center; justify-content: center; margin-top: 18rpx; border-radius: 18rpx; color: var(--ym-muted); background: var(--ym-surface-subtle); font-size: 24rpx; }
+.auth-skip--pressed { opacity: .72; }
 .auth-switch { display: flex; align-items: center; justify-content: center; gap: 10rpx; margin-top: 28rpx; color: var(--ym-muted); font-size: 22rpx; }
 .auth-switch navigator { color: var(--ym-brand); font-weight: 700; }
 </style>

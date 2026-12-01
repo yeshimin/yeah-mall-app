@@ -226,7 +226,7 @@ async function uploadImagesInBackground(index, tempFilePaths) {
   uploadingByItem[index] = (uploadingByItem[index] || 0) + tempFilePaths.length
   const uploadPromises = tempFilePaths.map(async (tempFilePath) => {
     try {
-      const uploadResult = await uploadImage(tempFilePath)
+      const uploadResult = await uploadImage(tempFilePath, 'APP_REVIEW')
       uploadedImages[index][tempFilePath] = uploadResult
       return true
     } catch (error) {

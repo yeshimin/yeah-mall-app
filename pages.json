@@ -51,6 +51,56 @@
 			}
 		},
 		{
+			"path": "pages/member/level",
+			"style": {
+				"navigationBarTitleText": "会员等级",
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/member/growth-ledger",
+			"style": {
+				"navigationBarTitleText": "成长值明细",
+				"navigationStyle": "custom",
+				"onReachBottomDistance": 120
+			}
+		},
+		{
+			"path": "pages/distribution/my-shops",
+			"style": {
+				"navigationBarTitleText": "我的推广",
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/distribution/center",
+			"style": {
+				"navigationBarTitleText": "推广中心",
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/distribution/team",
+			"style": {
+				"navigationBarTitleText": "我的团队",
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/distribution/commissions",
+			"style": {
+				"navigationBarTitleText": "佣金明细",
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/distribution/payouts",
+			"style": {
+				"navigationBarTitleText": "打款记录",
+				"navigationStyle": "custom"
+			}
+		},
+		{
 			"path": "pages/points-mall/list",
 			"style": {
 				"navigationBarTitleText": "积分商城",

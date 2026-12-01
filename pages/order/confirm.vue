@@ -90,6 +90,66 @@
 					</view>
 				</view>
 
+				<view v-if="groupedOrderGoods.length" class="payment-section">
+					<text class="payment-title">支付方式</text>
+					<text v-if="paymentConfigLoading" class="payment-config-status">正在加载支付配置...</text>
+					<template v-else-if="paymentConfigError">
+						<text class="payment-config-status">{{ paymentConfigError }}</text>
+						<button class="payment-config-retry" @click="loadPaymentConfig">重新加载</button>
+					</template>
+					<template v-else-if="isH5Client && !h5PaymentEnabled && !mockPaymentEnabled">
+						<text class="payment-config-status">当前暂无可用的支付方式</text>
+					</template>
+					<template v-else>
+						<view
+							v-if="!isH5Client"
+							class="payment-option"
+							:class="{ selected: selectedPaymentMethod === 'JSAPI' }"
+							@click="selectPaymentMethod('JSAPI')"
+						>
+							<view class="payment-option-copy">
+								<text class="payment-option-name">微信支付</text>
+								<text class="payment-option-description">使用当前客户端微信身份完成付款</text>
+							</view>
+							<view class="payment-check" :class="{ selected: selectedPaymentMethod === 'JSAPI' }">
+								<AppIcon v-if="selectedPaymentMethod === 'JSAPI'" name="check" tone="white" :size="24" />
+							</view>
+						</view>
+						<view
+							v-if="h5PaymentEnabled"
+							class="payment-option"
+							:class="{ selected: selectedPaymentMethod === 'WX_H5' }"
+							@click="selectPaymentMethod('WX_H5')"
+						>
+							<view class="payment-option-copy">
+								<text class="payment-option-name">微信 H5 支付</text>
+								<text class="payment-option-description">跳转微信安全支付页面完成付款</text>
+							</view>
+							<view class="payment-check" :class="{ selected: selectedPaymentMethod === 'WX_H5' }">
+								<AppIcon v-if="selectedPaymentMethod === 'WX_H5'" name="check" tone="white" :size="24" />
+							</view>
+						</view>
+						<view
+							v-if="mockPaymentEnabled"
+							class="payment-option"
+							:class="{ selected: selectedPaymentMethod === 'MOCK' }"
+							@click="selectPaymentMethod('MOCK')"
+						>
+							<view class="payment-option-copy">
+								<text class="payment-option-name">模拟支付</text>
+								<text class="payment-option-description">仅用于测试，由后端模拟支付，实付 0.01 元</text>
+							</view>
+							<view class="payment-check" :class="{ selected: selectedPaymentMethod === 'MOCK' }">
+								<AppIcon v-if="selectedPaymentMethod === 'MOCK'" name="check" tone="white" :size="24" />
+							</view>
+						</view>
+					</template>
+					<view v-if="selectedPaymentMethod === 'MOCK'" class="mock-pay-notice">
+						<text class="mock-pay-title">已选择模拟支付</text>
+						<text>点击提交后由后端模拟支付，不会调用微信支付，也不会真实扣款。</text>
+					</view>
+				</view>
+
 				<!-- 金额汇总 -->
 				<view v-if="groupedOrderGoods.length" class="price-summary">
 					<view class="amount-item"><text>商品金额</text><text>¥{{ goodsTotal }}</text></view>
@@ -105,7 +165,7 @@
 				<text class="total-label">共 {{ totalQuantity }} 件</text>
 				<text class="total-price">¥{{ totalAmount }}</text>
 			</view>
-			<button class="submit-btn" :loading="submitting" :disabled="submitting" @click="payOrder">提交订单</button>
+			<button class="submit-btn" :loading="submitting" :disabled="submitting || !canSubmitPayment" @click="payOrder">{{ selectedPaymentMethod === 'MOCK' ? '模拟支付（¥0.01）' : '提交订单' }}</button>
 		</view>
 		</template>
 	</view>
@@ -116,9 +176,9 @@ import { computed, getCurrentInstance, ref } from 'vue'
 import { onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import AppIcon from '@/components/app-icon.vue'
 import EmptyState from '@/components/empty-state.vue'
-import { fetchOrderPreview, queryAddressList, submitOrder } from '../../utils/api.js'
+import { createIdempotencyKey, mockPayOrder, fetchMockPayConfig, fetchOrderPreview, queryAddressList, submitOrder } from '../../utils/api.js'
 import { BASE_API, getStoragePreviewUrl } from '@/utils/config.js'
-import { getToken } from '@/utils/auth.js'
+import { authRequest } from '@/utils/auth.js'
 
 const instance = getCurrentInstance()
 
@@ -138,6 +198,25 @@ const selectedCoupon = ref(null)
 const couponId = ref(null)
 const buyerRemarks = ref({})
 const submitting = ref(false)
+const h5SubmitHeaders = {}
+
+// #ifdef H5
+h5SubmitHeaders['X-Payment-Client'] = 'h5'
+// #endif
+
+const isH5Client = Boolean(h5SubmitHeaders['X-Payment-Client'])
+const selectedPaymentMethod = ref(isH5Client ? 'WX_H5' : 'JSAPI')
+const h5PaymentEnabled = ref(false)
+const mockPaymentEnabled = ref(false)
+const paymentConfigLoading = ref(false)
+const paymentConfigError = ref('')
+
+const canSubmitPayment = computed(() => {
+  if (paymentConfigLoading.value || paymentConfigError.value) return false
+  if (selectedPaymentMethod.value === 'WX_H5') return h5PaymentEnabled.value
+  if (selectedPaymentMethod.value === 'MOCK') return mockPaymentEnabled.value
+  return selectedPaymentMethod.value === 'JSAPI' && !isH5Client
+})
 
 let seckillPollTimer = null
 
@@ -215,25 +294,42 @@ function clearSeckillPollTimer() {
   seckillPollTimer = null
 }
 
-function createAuthHeader() {
-  const header = {
-    'Content-Type': 'application/json'
+async function loadPaymentConfig() {
+  paymentConfigLoading.value = true
+  paymentConfigError.value = ''
+  try {
+    const config = await fetchMockPayConfig()
+    h5PaymentEnabled.value = Boolean(config?.h5Payment)
+    mockPaymentEnabled.value = Boolean(config?.mockPayment)
+    if (selectedPaymentMethod.value === 'WX_H5' && !h5PaymentEnabled.value) {
+      selectedPaymentMethod.value = ''
+    }
+  } catch (error) {
+    h5PaymentEnabled.value = false
+    mockPaymentEnabled.value = false
+    selectedPaymentMethod.value = ''
+    paymentConfigError.value = error?.message || '支付配置加载失败，请重试'
+  } finally {
+    paymentConfigLoading.value = false
   }
-  const token = getToken()
+}
 
-  if (token) {
-    header.Authorization = `Bearer ${token}`
-  }
+function selectPaymentMethod(method) {
+  if (submitting.value) return
+  if (method === 'WX_H5' && !h5PaymentEnabled.value) return
+  if (method === 'MOCK' && !mockPaymentEnabled.value) return
+  selectedPaymentMethod.value = method
+}
 
-  return header
+function createAuthHeader(extraHeaders = {}) {
+  return { 'Content-Type': 'application/json', ...extraHeaders }
 }
 
 function request(options) {
   return new Promise((resolve, reject) => {
-    uni.request({
-      ...options,
-      success: resolve,
-      fail: reject
+    // 与 utils/api.js 共用 authRequest 的鉴失败处理，避免重复登录页。
+    authRequest(options, resolve, (error) => {
+      reject(new Error(error?.data?.code === 401 || error?.statusCode === 401 ? 'AUTH_401' : (error?.errMsg || '网络错误')))
     })
   })
 }
@@ -432,6 +528,26 @@ function navigateToPayResult({ orderId, orderNo = '', payResultType }) {
   })
 }
 
+function getPaymentMethod(paymentData = {}) {
+  const method = String(paymentData.paymentMethod || paymentData.tradeType || '').toUpperCase()
+  if (method === 'WX_H5' || method === 'H5') return 'WX_H5'
+  if (method === 'MOCK' || paymentData.mockPayment === true) return 'MOCK'
+  return 'JSAPI'
+}
+
+function openH5Payment(paymentData) {
+  if (!paymentData?.h5Url) {
+    uni.showToast({ title: '获取H5支付链接失败，请稍后重试', icon: 'none' })
+    return false
+  }
+  if (!isH5Client || typeof window === 'undefined') {
+    uni.showToast({ title: 'H5支付仅可在H5客户端使用', icon: 'none' })
+    return false
+  }
+  window.location.href = paymentData.h5Url
+  return true
+}
+
 function requestPaymentOnce(paymentData) {
   const payParams = {
     provider: 'wxpay',
@@ -460,7 +576,24 @@ function requestPaymentOnce(paymentData) {
 }
 
 async function startPayment(paymentData, { orderId, orderNo = '' }) {
-  const payResultType = await requestPaymentOnce(paymentData)
+  let payResultType = 'processing'
+  const paymentMethod = getPaymentMethod(paymentData)
+  if (paymentMethod === 'MOCK') {
+    try {
+      const result = await mockPayOrder(orderId)
+      payResultType = result.paySuccess ? 'success' : 'fail'
+    } catch (error) {
+      payResultType = 'fail'
+      uni.showToast({ title: error.message || '模拟支付失败', icon: 'none' })
+    }
+  } else if (paymentMethod === 'WX_H5') {
+    uni.hideLoading()
+    submitting.value = false
+    if (openH5Payment(paymentData)) return
+    payResultType = 'fail'
+  } else {
+    payResultType = await requestPaymentOnce(paymentData)
+  }
   uni.hideLoading()
   submitting.value = false
   if (payResultType === 'unsupported') {
@@ -478,9 +611,18 @@ function redirectToOrderList(message) {
 
 async function paySubmittedOrders(orders, failedSubmitCount) {
   uni.hideLoading()
+  if (orders.some((order) => getPaymentMethod(order.paymentData) === 'WX_H5')) {
+    submitting.value = false
+    const failedTip = failedSubmitCount > 0 ? `，${failedSubmitCount}笔提交失败` : ''
+    redirectToOrderList(`已生成${orders.length}笔H5订单${failedTip}，请在订单列表逐笔支付`)
+    return
+  }
+
   let paidCount = 0
   for (const order of orders) {
-    const payResult = await requestPaymentOnce(order.paymentData)
+    const payResult = getPaymentMethod(order.paymentData) === 'MOCK'
+      ? await mockPayOrder(order.paymentData.orderId).then((result) => result.paySuccess ? 'success' : 'fail').catch(() => 'fail')
+      : await requestPaymentOnce(order.paymentData)
     if (payResult !== 'success') {
       break
     }
@@ -518,6 +660,16 @@ async function payOrder() {
     return
   }
 
+  if (!canSubmitPayment.value) {
+    uni.showToast({
+      title: '请选择可用的支付方式',
+      icon: 'none'
+    })
+    return
+  }
+
+  // 每次点击只生成一组键；跨店按店铺分别提交，各店使用独立 UUID 避免幂等键串单。
+  const idempotencyKeys = groupedOrderGoods.value.map(() => createIdempotencyKey())
   submitting.value = true
   uni.showLoading({
     title: '处理中...'
@@ -534,11 +686,12 @@ async function payOrder() {
       const res = await request({
         url: `${BASE_API}/app/order/submitForSeckill`,
         method: 'POST',
-        header: createAuthHeader(),
+        header: createAuthHeader({ 'Idempotency-Key': idempotencyKeys[0], ...h5SubmitHeaders }),
         data: {
           items,
           addressId: selectedAddress.value.id,
           scene: '3',
+          paymentMethod: selectedPaymentMethod.value,
           couponId: getCouponIdForShop(shop.shopId, 0),
           buyerRemark: getBuyerRemark(shop.shopId).trim()
         }
@@ -575,11 +728,12 @@ async function payOrder() {
       const res = await request({
         url: `${BASE_API}/app/order/submitForGroupBuy`,
         method: 'POST',
-        header: createAuthHeader(),
+        header: createAuthHeader({ 'Idempotency-Key': idempotencyKeys[0], ...h5SubmitHeaders }),
         data: {
           items,
           addressId: selectedAddress.value.id,
           scene: '4',
+          paymentMethod: selectedPaymentMethod.value,
           couponId: getCouponIdForShop(shop.shopId, 0),
           groupBuySkuId: items[0].skuId,
           groupId: groupId.value || null,
@@ -615,9 +769,10 @@ async function payOrder() {
         items: currentItems,
         addressId: selectedAddress.value.id,
         scene: orderSource.value === 2 ? 2 : 1,
+        paymentMethod: selectedPaymentMethod.value,
         couponId: getCouponIdForShop(currentShop.shopId, shopIndex),
         buyerRemark: getBuyerRemark(currentShop.shopId).trim()
-      })
+      }, idempotencyKeys[shopIndex], h5SubmitHeaders)
         .then((result) => ({ success: true, paymentData: result.data }))
         .catch((error) => ({ success: false, error }))
     })
@@ -697,6 +852,7 @@ function pollSeckillResult(skuId, retryCount) {
 
 onLoad((options = {}) => {
   fetchDefaultAddress()
+  loadPaymentConfig()
   scene.value = options.scene || ''
   groupId.value = options.groupId || ''
   groupJoinMode.value = options.groupJoinMode || (groupId.value ? 'specific' : 'create')
@@ -1190,6 +1346,104 @@ page,
   border-radius: 0;
   background: var(--ym-surface);
   box-shadow: none;
+}
+
+.payment-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  margin: 16rpx 0 0;
+  padding: 24rpx 32rpx;
+  background: var(--ym-surface);
+}
+
+.payment-title {
+  color: var(--ym-ink);
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.payment-option {
+  display: flex;
+  min-height: 104rpx;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24rpx;
+  border-top: 1rpx solid var(--ym-line);
+  cursor: pointer;
+}
+
+.payment-option-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.payment-option-name {
+  color: var(--ym-ink);
+  font-size: 26rpx;
+  font-weight: 600;
+}
+
+.payment-option-description,
+.payment-config-status {
+  color: var(--ym-muted);
+  font-size: 22rpx;
+  line-height: 1.5;
+}
+
+.payment-check {
+  display: grid;
+  width: 36rpx;
+  height: 36rpx;
+  flex: 0 0 36rpx;
+  place-items: center;
+  box-sizing: border-box;
+  border: 2rpx solid var(--ym-line-strong);
+  border-radius: 50%;
+}
+
+.payment-check.selected {
+  border-color: var(--ym-brand);
+  background: var(--ym-brand);
+}
+
+.payment-config-retry {
+  align-self: flex-start;
+  height: 56rpx;
+  margin: 8rpx 0 0;
+  padding: 0 24rpx;
+  line-height: 56rpx;
+  border: 1rpx solid var(--ym-line-strong);
+  border-radius: var(--ym-radius-control);
+  color: var(--ym-brand);
+  background: var(--ym-surface);
+  font-size: 22rpx;
+}
+
+.payment-config-retry::after {
+  border: 0;
+}
+
+.mock-pay-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  margin: 16rpx 0 0;
+  padding: 24rpx 32rpx;
+  border: 1rpx solid #f0d9a8;
+  border-radius: 18rpx;
+  color: #8a5a12;
+  background: #fff8e8;
+  font-size: 24rpx;
+  line-height: 1.6;
+}
+
+.mock-pay-title {
+  font-size: 28rpx;
+  font-weight: 600;
 }
 
 .address-panel {

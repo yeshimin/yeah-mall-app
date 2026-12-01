@@ -40,6 +40,14 @@
           <text class="pill-label">价格</text>
         </view>
         <view
+          class="tool-pill"
+          :class="{ active: activeFilterCount > 0 }"
+          @click="showFilter"
+        >
+          <text class="pill-label">筛选</text>
+          <text v-if="activeFilterCount" class="pill-badge">{{ activeFilterCount }}</text>
+        </view>
+        <view
           class="tool-pill alt layout-toggle"
           :aria-label="isGridView ? '当前双列，切换为单列' : '当前单列，切换为双列'"
           @click="toggleView"
@@ -67,38 +75,12 @@
           <view class="filter-section">
             <text class="filter-section-title">价格区间</text>
             <view class="price-range">
-              <input class="price-input" placeholder="最低价" v-model="filterOptions.minPrice" />
+              <input class="price-input" type="digit" placeholder="最低价" v-model="filterOptions.minPrice" />
               <text class="price-divider">至</text>
-              <input class="price-input" placeholder="最高价" v-model="filterOptions.maxPrice" />
+              <input class="price-input" type="digit" placeholder="最高价" v-model="filterOptions.maxPrice" />
             </view>
           </view>
 
-          <view class="filter-section">
-            <text class="filter-section-title">发货速度</text>
-            <view class="shipping-options">
-              <view
-                class="shipping-item"
-                :class="{ active: filterOptions.shippingOption === 'all' }"
-                @click="selectShipping('all')"
-              >
-                全部
-              </view>
-              <view
-                class="shipping-item"
-                :class="{ active: filterOptions.shippingOption === 'free' }"
-                @click="selectShipping('free')"
-              >
-                包邮
-              </view>
-              <view
-                class="shipping-item"
-                :class="{ active: filterOptions.shippingOption === 'fast' }"
-                @click="selectShipping('fast')"
-              >
-                24小时内发货
-              </view>
-            </view>
-          </view>
         </view>
         <view class="filter-footer">
           <button class="filter-reset" @click="resetFilter">重置</button>
@@ -201,8 +183,7 @@ const searchKeyword = ref('')
 const showFilterPopup = ref(false)
 const filterOptions = reactive({
   minPrice: '',
-  maxPrice: '',
-  shippingOption: 'all'
+  maxPrice: ''
 })
 const products = ref([])
 const scrollToken = ref(null)
@@ -216,7 +197,6 @@ const activeFilterCount = computed(() => {
   let count = 0
   if (filterOptions.minPrice) count += 1
   if (filterOptions.maxPrice) count += 1
-  if (filterOptions.shippingOption !== 'all') count += 1
   return count
 })
 
@@ -224,11 +204,6 @@ const activeFilterTags = computed(() => {
   const tags = []
   if (filterOptions.minPrice || filterOptions.maxPrice) {
     tags.push(`价格 ${filterOptions.minPrice || '0'}-${filterOptions.maxPrice || '不限'}`)
-  }
-  if (filterOptions.shippingOption === 'free') {
-    tags.push('包邮')
-  } else if (filterOptions.shippingOption === 'fast') {
-    tags.push('24小时内发货')
   }
   return tags
 })
@@ -297,14 +272,30 @@ function searchProducts() {
   fetchProducts()
 }
 
-function selectShipping(option) {
-  filterOptions.shippingOption = option
+function prepareFilters() {
+  const minText = String(filterOptions.minPrice || '').trim()
+  const maxText = String(filterOptions.maxPrice || '').trim()
+  const minPrice = minText === '' ? null : Number(minText)
+  const maxPrice = maxText === '' ? null : Number(maxText)
+
+  if ((minPrice !== null && (!Number.isFinite(minPrice) || minPrice < 0))
+      || (maxPrice !== null && (!Number.isFinite(maxPrice) || maxPrice < 0))
+      || (minPrice !== null && maxPrice !== null && minPrice > maxPrice)) {
+    uni.showToast({ title: '请输入有效价格区间', icon: 'none' })
+    return false
+  }
+
+  filterOptions.minPrice = minText
+  filterOptions.maxPrice = maxText
+  return true
 }
 
 function resetFilter() {
   filterOptions.minPrice = ''
   filterOptions.maxPrice = ''
-  filterOptions.shippingOption = 'all'
+  closeFilter()
+  resetPagination()
+  fetchProducts()
 }
 
 function applyFilter() {
@@ -349,12 +340,18 @@ function buildQueryParams() {
   if (categoryId.value) {
     params.push(`categoryId=${encodeURIComponent(categoryId.value)}`)
   }
+  if (filterOptions.minPrice) {
+    params.push(`minPrice=${encodeURIComponent(filterOptions.minPrice)}`)
+  }
+  if (filterOptions.maxPrice) {
+    params.push(`maxPrice=${encodeURIComponent(filterOptions.maxPrice)}`)
+  }
 
   return params
 }
 
 function fetchProducts() {
-  if (loadingProducts.value) {
+  if (!prepareFilters() || loadingProducts.value) {
     return
   }
   loadingProducts.value = true
@@ -957,30 +954,6 @@ onLoad((options = {}) => {
 .price-divider {
   color: var(--search-muted);
   font-size: 24rpx;
-}
-
-.brand-list,
-.shipping-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14rpx;
-}
-
-.brand-item,
-.shipping-item {
-  padding: 14rpx 24rpx;
-  border-radius: 999rpx;
-  background: var(--search-surface-soft);
-  border: 1rpx solid var(--search-border);
-  color: var(--search-muted);
-  font-size: 24rpx;
-}
-
-.brand-item.active,
-.shipping-item.active {
-  background: var(--ym-brand);
-  border-color: var(--ym-brand);
-  color: #ffffff;
 }
 
 .filter-footer {

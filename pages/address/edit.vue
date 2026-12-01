@@ -86,7 +86,7 @@
 		
 		<!-- 底部保存按钮 -->
 		<view class="bottom-save-bar">
-			<button class="save-btn" @click="saveAddress">{{ isEdit ? '更新地址' : '保存地址' }}</button>
+			<button class="save-btn" :disabled="saving" @click="saveAddress">{{ saving ? '保存中...' : (isEdit ? '更新地址' : '保存地址') }}</button>
 		</view>
 	</view>
 </template>
@@ -122,6 +122,7 @@ const tempRegion = reactive({
 })
 
 const isEdit = ref(false)
+const saving = ref(false)
 const fromOrder = ref(false)
 const showPicker = ref(false)
 const pickerValue = ref([0, 0, 0])
@@ -165,6 +166,24 @@ function loadAddressDetail(id) {
     })
 }
 
+function normalizeFormData() {
+  const textFields = [
+    'name',
+    'contact',
+    'provinceCode',
+    'provinceName',
+    'cityCode',
+    'cityName',
+    'districtCode',
+    'districtName',
+    'detailAddress',
+    'postalCode'
+  ]
+  textFields.forEach((field) => {
+    formData[field] = String(formData[field] || '').trim()
+  })
+}
+
 function validateForm() {
   if (!formData.name) {
     uni.showToast({ title: '请输入收货人姓名', icon: 'none' })
@@ -190,10 +209,16 @@ function validateForm() {
 }
 
 function saveAddress() {
+  if (saving.value) {
+    return
+  }
+
+  normalizeFormData()
   if (!validateForm()) {
     return
   }
 
+  saving.value = true
   const addressData = { ...formData }
   const request = isEdit.value ? updateAddress(addressData) : createAddress(addressData)
 
@@ -228,6 +253,9 @@ function saveAddress() {
         title: error.message || (isEdit.value ? '更新地址失败' : '添加地址失败'),
         icon: 'none'
       })
+    })
+    .finally(() => {
+      saving.value = false
     })
 }
 
@@ -620,6 +648,10 @@ onLoad(async (options = {}) => {
 	.save-btn:active {
 		transform: scale(0.98);
 		background-color: var(--ym-brand-strong);
+	}
+
+	.save-btn[disabled] {
+		opacity: 0.65;
 	}
 </style>
 

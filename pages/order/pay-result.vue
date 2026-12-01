@@ -41,7 +41,7 @@
           <button @click="goHome">返回首页</button>
           <button class="primary" @click="viewOrder">查看订单</button>
         </template>
-        <template v-else-if="displayState === 'processing'">
+        <template v-else-if="displayState === 'processing' || displayState === 'timeout'">
           <button @click="viewOrder">查看订单</button>
           <button class="primary" :disabled="refreshing" @click="refreshResult">
             {{ refreshing ? '刷新中...' : '刷新结果' }}
@@ -62,7 +62,7 @@
 import { computed, ref } from 'vue'
 import { onLoad, onUnload } from '@dcloudio/uni-app'
 import AppIcon from '@/components/app-icon.vue'
-import { fetchPaymentInfo, queryPayOrderInfo, queryPayResult } from '@/utils/api.js'
+import { mockPayOrder, fetchPaymentInfo, queryPayOrderInfo, queryPayResult } from '@/utils/api.js'
 
 const MAX_POLLING_COUNT = 30
 const POLLING_INTERVAL = 2000
@@ -76,11 +76,13 @@ const loadError = ref('')
 const refreshing = ref(false)
 const paying = ref(false)
 const pollingCount = ref(0)
+const timedOut = ref(false)
 
 let pollingTimer = null
 
 const displayState = computed(() => {
   if (payResultInfo.value.paySuccess) return 'success'
+  if (timedOut.value) return 'timeout'
   if (payResultType.value === 'cancel') return 'cancel'
   if (payResultType.value === 'fail') return 'failed'
   return 'processing'
@@ -98,6 +100,12 @@ const stateMeta = computed(() => ({
     tone: 'brand',
     title: '支付处理中',
     description: '正在确认支付结果，请稍候片刻。'
+  },
+  timeout: {
+    icon: 'clock',
+    tone: 'muted',
+    title: '支付结果确认超时',
+    description: '已停止自动查询，请手动刷新或稍后在订单详情中查看。'
   },
   cancel: {
     icon: 'close',
@@ -144,7 +152,11 @@ function formatTime(timeStr) {
 
 function schedulePolling() {
   stopPolling()
-  if (displayState.value !== 'processing' || pollingCount.value >= MAX_POLLING_COUNT) return
+  if (displayState.value !== 'processing') return
+  if (pollingCount.value >= MAX_POLLING_COUNT) {
+    timedOut.value = true
+    return
+  }
   pollingTimer = setTimeout(pollResult, POLLING_INTERVAL)
 }
 
@@ -166,6 +178,7 @@ async function pollResult() {
 async function loadResult() {
   loading.value = true
   loadError.value = ''
+  timedOut.value = false
   stopPolling()
   try {
     payResultInfo.value = await requestResult()
@@ -184,17 +197,45 @@ function reloadResult() {
 
 async function refreshResult() {
   if (refreshing.value) return
+  const wasTimedOut = timedOut.value
   refreshing.value = true
   payResultType.value = ''
   stopPolling()
   try {
     payResultInfo.value = await requestResult()
+    timedOut.value = false
+    pollingCount.value = 0
     if (!payResultInfo.value.paySuccess) schedulePolling()
   } catch (error) {
+    timedOut.value = wasTimedOut
+    if (!wasTimedOut) schedulePolling()
     uni.showToast({ title: error?.message || '刷新支付结果失败', icon: 'none' })
   } finally {
     refreshing.value = false
   }
+}
+
+function getPaymentMethod(paymentData = {}) {
+  const method = String(paymentData.paymentMethod || paymentData.tradeType || '').toUpperCase()
+  if (method === 'WX_H5' || method === 'H5') return 'WX_H5'
+  if (method === 'MOCK' || paymentData.mockPayment === true) return 'MOCK'
+  return 'JSAPI'
+}
+
+function requestPaymentOnce(paymentData) {
+  if (typeof uni.requestPayment !== 'function') return Promise.resolve('unsupported')
+  return new Promise((resolve) => {
+    uni.requestPayment({
+      provider: 'wxpay',
+      timeStamp: paymentData.timestamp,
+      nonceStr: paymentData.nonceStr,
+      package: paymentData.packageStr,
+      signType: paymentData.signType,
+      paySign: paymentData.paySign,
+      success: () => resolve('success'),
+      fail: (error) => resolve(error.errMsg === 'requestPayment:fail cancel' ? 'cancel' : 'fail')
+    })
+  })
 }
 
 async function retryPayment() {
@@ -207,29 +248,41 @@ async function retryPayment() {
 
   paying.value = true
   try {
+    // 支付方式以订单已固化结果为准，不使用页面参数切换真实订单与模拟支付订单。
     const paymentData = await fetchPaymentInfo(currentOrderId)
-    uni.requestPayment({
-      provider: 'wxpay',
-      timeStamp: paymentData.timestamp,
-      nonceStr: paymentData.nonceStr,
-      package: paymentData.packageStr,
-      signType: paymentData.signType,
-      paySign: paymentData.paySign,
-      success: () => {
-        payResultType.value = ''
-        pollingCount.value = 0
-        refreshResult()
-      },
-      fail: (error) => {
-        payResultType.value = error.errMsg === 'requestPayment:fail cancel' ? 'cancel' : 'fail'
-      },
-      complete: () => {
-        paying.value = false
-      }
-    })
+    const paymentMethod = getPaymentMethod(paymentData)
+    if (paymentMethod === 'MOCK') {
+      const result = await mockPayOrder(currentOrderId)
+      payResultType.value = result.paySuccess ? 'success' : 'fail'
+      await refreshResult()
+      return
+    }
+    if (paymentMethod === 'WX_H5') {
+      if (!paymentData.h5Url) throw new Error('获取H5支付链接失败')
+      // #ifdef H5
+      window.location.href = paymentData.h5Url
+      // #endif
+      // #ifndef H5
+      uni.showToast({ title: 'H5支付仅可在H5客户端使用', icon: 'none' })
+      // #endif
+      return
+    }
+
+    const result = await requestPaymentOnce(paymentData)
+    if (result === 'unsupported') {
+      uni.showToast({ title: '当前环境不支持微信支付', icon: 'none' })
+      return
+    }
+    payResultType.value = result
+    if (result === 'success') {
+      timedOut.value = false
+      pollingCount.value = 0
+      await refreshResult()
+    }
   } catch (error) {
-    paying.value = false
     uni.showToast({ title: error?.message || '获取支付信息失败', icon: 'none' })
+  } finally {
+    paying.value = false
   }
 }
 
@@ -316,6 +369,10 @@ onUnload(stopPolling)
 
 .result-icon.state-processing {
   background: #fff7e8;
+}
+
+.result-icon.state-timeout {
+  background: var(--ym-surface-subtle);
 }
 
 .result-icon.state-cancel {

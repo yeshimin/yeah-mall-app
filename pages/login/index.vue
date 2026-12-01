@@ -33,6 +33,7 @@
 			<navigator class="agreement-link" url="/pages/profile/about?type=legal" @click.stop>服务协议与隐私政策</navigator>
 		</view>
 		<button class="auth-submit" :disabled="loggingIn" @click="handleLogin">{{ loggingIn ? '登录中...' : '登录' }}</button>
+		<view class="auth-skip" role="button" hover-class="auth-skip--pressed" @click="handleSkip">先逛逛，稍后登录</view>
 		<view class="auth-switch"><text>还没有会员账号？</text><navigator url="/pages/register/index">立即注册</navigator></view>
 	</view>
 </template>
@@ -41,9 +42,15 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { BASE_API, getStoragePreviewUrl } from '@/utils/config.js'
+import { skipAuthToBrowse } from '@/utils/auth.js'
 import { ensureMallAppContext, getMallAppContext, isShopAppBuild } from '@/utils/mall-app-context.js'
 import wsManager from '@/utils/websocket.js'
 import { bindCurrentWxIdentity } from '@/utils/wx-identity.js'
+import {
+  captureInviteCodeFromQuery,
+  clearPendingInviteCode,
+  getPendingInviteCode
+} from '@/utils/distribution.js'
 
 const TAB_BAR_PAGES = new Set([
   '/pages/index/index',
@@ -136,29 +143,57 @@ function persistUserInfo(token) {
 
 function navigateAfterLogin() {
   const currentRedirect = redirectUrl.value
+  const pages = getCurrentPages()
+
+  // 统计栈顶连续的登录页数量：token 过期时并发 401 可能压入多个登录页，
+  // 只回退一层会停在另一个登录页上。
+  let loginDepth = 0
+  for (let i = pages.length - 1; i >= 0; i--) {
+    if (pages[i].route === 'pages/login/index') loginDepth++
+    else break
+  }
+  const belowCount = pages.length - loginDepth
+
   if (currentRedirect) {
     const redirectPath = currentRedirect.split('?')[0]
-    if (TAB_BAR_PAGES.has(redirectPath)) {
-      uni.switchTab({
-        url: redirectPath
-      })
+    const gotoTarget = () => {
+      if (TAB_BAR_PAGES.has(redirectPath)) {
+        uni.switchTab({ url: redirectPath })
+      } else {
+        uni.redirectTo({ url: currentRedirect })
+      }
+    }
+    if (loginDepth > 1 && belowCount > 0) {
+      // 先退掉多余的登录页，只留一层由 redirectTo 替换，避免返回时又见到登录页
+      uni.navigateBack({ delta: loginDepth - 1, complete: gotoTarget })
     } else {
-      uni.redirectTo({
-        url: currentRedirect
-      })
+      gotoTarget()
     }
     return
   }
 
-  const pages = getCurrentPages()
+  if (loginDepth > 1) {
+    if (belowCount > 0) {
+      // 一次性退掉全部重复登录页，回到登录前的业务页面
+      uni.navigateBack({ delta: loginDepth })
+    } else {
+      uni.switchTab({ url: '/pages/index/index' })
+    }
+    return
+  }
+
   if (pages.length > 1) {
     uni.navigateBack()
     return
   }
 
-  uni.switchTab({
-    url: '/pages/index/index'
-  })
+  uni.switchTab({ url: '/pages/index/index' })
+}
+
+function handleSkip() {
+  // 跳过登录：原页面可匿名浏览则退回原页面，否则回首页。
+  // 不清理 pendingInviteCode，之后登录/注册仍会带上并绑定邀请关系。
+  skipAuthToBrowse()
 }
 
 function sendCode() {
@@ -235,11 +270,13 @@ function handleLogin() {
     data: {
       mobile: mobile.value,
       smsCode: smsCode.value,
-      terminal: 'app'
+      terminal: 'app',
+      ...(getPendingInviteCode() ? { inviteCode: getPendingInviteCode() } : {})
     },
     success: (res) => {
       const token = res.data && res.data.data && res.data.data.token
       if (res.data && res.data.code === 0 && token) {
+        clearPendingInviteCode()
         persistUserInfo(token)
         uni.showToast({
           title: '登录成功',
@@ -279,6 +316,7 @@ function handleLogin() {
 
 onLoad((options = {}) => {
   redirectUrl.value = options.redirect ? decodeURIComponent(options.redirect) : ''
+  captureInviteCodeFromQuery(options)
   if (shopApp) {
     ensureMallAppContext().then((value) => {
       mallAppContext.value = value
@@ -324,6 +362,8 @@ onBeforeUnmount(() => {
 .auth-submit { width: 100%; height: 92rpx; margin-top: 34rpx; border-radius: 20rpx; color: #fff; background: var(--ym-brand); font-size: 28rpx; font-weight: 700; line-height: 92rpx; }
 .auth-submit[disabled] { color: rgba(255,255,255,.82); background: var(--ym-brand-disabled); }
 .auth-submit::after, .code-btn::after { border: 0; }
+.auth-skip { display: flex; height: 76rpx; align-items: center; justify-content: center; margin-top: 22rpx; border-radius: 18rpx; color: var(--ym-muted); background: var(--ym-surface-subtle); font-size: 24rpx; }
+.auth-skip--pressed { opacity: .72; }
 .auth-switch { display: flex; align-items: center; justify-content: center; gap: 10rpx; margin-top: 34rpx; color: var(--ym-muted); font-size: 22rpx; }
 .auth-switch navigator { color: var(--ym-brand); font-weight: 700; }
 </style>

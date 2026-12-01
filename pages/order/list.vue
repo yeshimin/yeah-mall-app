@@ -179,11 +179,11 @@
 
 <script setup>
 import { computed, reactive, ref } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import EmptyState from '@/components/empty-state.vue'
 import ListBoundary from '@/components/list-boundary.vue'
 import AppIcon from '@/components/app-icon.vue'
-import { cancelOrder, confirmReceive, fetchOrderList, fetchPaymentInfo } from '../../utils/api.js'
+import { cancelOrder, confirmReceive, mockPayOrder, fetchOrderList, fetchPaymentInfo } from '../../utils/api.js'
 import { getStoragePreviewUrl } from '../../utils/config.js'
 
 const statusTabs = [
@@ -523,6 +523,26 @@ function navigateToPayResult(order, payResultType) {
 }
 
 function startPayment(paymentData, order) {
+  const method = String(paymentData.paymentMethod || paymentData.tradeType || '').toUpperCase()
+  if (method === 'WX_H5' || method === 'H5') {
+    if (!paymentData.h5Url) {
+      uni.showToast({ title: '获取H5支付链接失败，请稍后重试', icon: 'none' })
+      return
+    }
+    if (typeof window === 'undefined') {
+      uni.showToast({ title: 'H5支付仅可在H5客户端使用', icon: 'none' })
+      return
+    }
+    window.location.href = paymentData.h5Url
+    return
+  }
+  if (method === 'MOCK' || paymentData.mockPayment === true) {
+    mockPayOrder(order.id)
+      .then((result) => navigateToPayResult(order, result.paySuccess ? 'success' : 'fail'))
+      .catch((error) => uni.showToast({ title: error?.message || '模拟支付失败', icon: 'none' }))
+    return
+  }
+
   const payParams = {
     provider: 'wxpay',
     timeStamp: paymentData.timestamp,
@@ -678,6 +698,19 @@ onLoad((options = {}) => {
   }
 
   fetchOrders('reset')
+})
+
+// onLoad 后首次 onShow 会紧接着触发，跳过以免重复请求；后续返回保留列表并静默刷新。
+let firstShow = true
+onShow(() => {
+  if (firstShow) {
+    firstShow = false
+    return
+  }
+  if (loading.value) {
+    return
+  }
+  fetchOrders('refresh')
 })
 </script>
 

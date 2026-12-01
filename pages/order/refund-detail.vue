@@ -63,6 +63,7 @@
           <text>退款信息</text>
         </view>
         <view class="info-list">
+          <view><text>售后类型</text><text>{{ isReturnRefund ? '退货退款' : '仅退款' }}</text></view>
           <view><text>退款原因</text><text>{{ order.refundApplyReason || '-' }}</text></view>
           <view v-if="order.refundApplyDescription"><text>补充说明</text><text>{{ order.refundApplyDescription }}</text></view>
           <view><text>申请时间</text><text>{{ order.refundApplyTime || '-' }}</text></view>
@@ -70,6 +71,19 @@
           <view v-if="order.refundRejectReason"><text>拒绝原因</text><text>{{ order.refundRejectReason }}</text></view>
           <view v-if="order.refundSummary"><text>退款结果</text><text>{{ order.refundSummary }}</text></view>
         </view>
+      </view>
+
+      <view v-if="isReturnRefund" class="detail-section evidence-section">
+        <view class="section-header">
+          <text>退货物流</text>
+        </view>
+        <view v-if="order.returnTrackingNo" class="info-list">
+          <view><text>物流公司</text><text>{{ order.returnDeliveryProviderName || order.returnDeliveryProviderCode || '-' }}</text></view>
+          <view><text>物流单号</text><text>{{ order.returnTrackingNo }}</text></view>
+          <view v-if="order.returnShipTime"><text>退货发货时间</text><text>{{ order.returnShipTime }}</text></view>
+          <view v-if="order.returnReceiveTime"><text>商家收货时间</text><text>{{ order.returnReceiveTime }}</text></view>
+        </view>
+        <text v-else class="return-logistics-tip">{{ canSubmitReturnLogistics ? '商家已同意退货，请填写并提交退货物流。' : '商家同意退货后，请在此填写退货物流。' }}</text>
       </view>
 
       <view v-if="refundImages.length" class="detail-section evidence-section">
@@ -87,10 +101,10 @@
         </view>
       </view>
 
-      <view v-if="canReapply" class="action-placeholder" />
+      <view v-if="canReapply || canSubmitReturnLogistics" class="action-placeholder" />
       <view v-else class="page-end-space" />
-      <view v-if="canReapply" class="action-bar">
-        <button @click="applyAgain">再次申请退款</button>
+      <view v-if="canReapply || canSubmitReturnLogistics" class="action-bar">
+        <button @click="applyAgain">{{ canSubmitReturnLogistics ? '填写退货物流' : '再次申请退款' }}</button>
       </view>
     </template>
   </view>
@@ -110,7 +124,11 @@ const loading = ref(true)
 const loadError = ref('')
 
 const refundStatus = computed(() => String(order.refundStatus || '0'))
+const isReturnRefund = computed(() => Number(order.refundType) === 2)
 const canReapply = computed(() => refundStatus.value === '4')
+const canSubmitReturnLogistics = computed(() => isReturnRefund.value
+  && refundStatus.value === '2'
+  && !String(order.returnTrackingNo || '').trim())
 const refundAmount = computed(() => amount(order.payAmount ?? order.finalAmount ?? order.totalAmount))
 
 const statusMeta = computed(() => ({
@@ -126,7 +144,9 @@ const statusMeta = computed(() => ({
     iconTone: 'brand',
     tone: 'processing',
     title: '退款处理中',
-    description: '商家已同意退款，款项正在原路退回。'
+    description: isReturnRefund.value
+      ? (order.returnTrackingNo ? '商家正在等待收货，确认收货后将原路退款。' : '商家已同意退货，请尽快填写退货物流。')
+      : '商家已同意退款，款项正在原路退回。'
   },
   3: {
     icon: 'check',
@@ -186,6 +206,20 @@ const timeline = computed(() => {
       time: order.refundRejectTime
     })
   }
+  if (order.returnShipTime) {
+    rows.push({
+      title: '买家已寄回商品',
+      description: [order.returnDeliveryProviderName || order.returnDeliveryProviderCode, order.returnTrackingNo].filter(Boolean).join(' · '),
+      time: order.returnShipTime
+    })
+  }
+  if (order.returnReceiveTime) {
+    rows.push({
+      title: '商家确认收货',
+      description: '退货已签收，等待原路退款',
+      time: order.returnReceiveTime
+    })
+  }
   if (order.refundSuccessTime) {
     rows.push({
       title: '退款成功',
@@ -229,9 +263,7 @@ async function load() {
 
 function applyAgain() {
   uni.navigateTo({ url: `/pages/order/refund-apply?orderId=${encodeURIComponent(orderId.value)}` })
-}
-
-function previewEvidence(index) {
+}function previewEvidence(index) {
   const urls = refundImages.value.map((image) => getStoragePreviewUrl(image))
   uni.previewImage({
     current: urls[index],
@@ -525,6 +557,12 @@ onLoad((options = {}) => {
   border: 0;
   border-radius: 14rpx;
   background: var(--ym-surface-subtle);
+}
+
+.return-logistics-tip {
+  color: var(--ym-muted);
+  font-size: 22rpx;
+  line-height: 1.6;
 }
 
 .action-placeholder {

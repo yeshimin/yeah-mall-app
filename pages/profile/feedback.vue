@@ -128,7 +128,7 @@ function chooseImages() {
       uploadingCount.value += selected.length
       await Promise.all(selected.map(async (image) => {
         try {
-          const fileKey = await uploadImage(image.localPath)
+          const fileKey = await uploadImage(image.localPath, 'APP_FEEDBACK')
           const trackedImage = images.value.find((item) => item.id === image.id)
           if (trackedImage) trackedImage.fileKey = fileKey
         } catch (error) {

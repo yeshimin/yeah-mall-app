@@ -159,7 +159,7 @@ function chooseAvatar() {
       formData.avatarUrl = tempFilePath
       uploadingAvatar.value = true
       try {
-        formData.avatar = await uploadImage(tempFilePath)
+        formData.avatar = await uploadImage(tempFilePath, 'APP_AVATAR')
         uni.showToast({ title: '头像上传成功', icon: 'success' })
       } catch (error) {
         formData.avatarUrl = previousUrl

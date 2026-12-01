@@ -106,6 +106,11 @@ const isEditing = ref(false)
 const groupedCartItems = ref([])
 const loading = ref(true)
 const loadError = ref('')
+// 同一 SKU 的数量变更必须串行；版本号用于忽略旧请求失败后的同步结果。
+const quantityQueues = new Map()
+const quantityVersions = new Map()
+const confirmedQuantities = new Map()
+let cartRequestId = 0
 
 const totalPrice = computed(() => {
   return groupedCartItems.value
@@ -179,37 +184,76 @@ function removeItemFromGroupedData(shopIndex, itemIndex) {
   }
 }
 
+function findCartItem(skuId) {
+  return groupedCartItems.value
+    .flatMap((shop) => shop.items)
+    .find((item) => String(item.skuId) === String(skuId))
+}
+
+async function syncQuantityFromServer(skuId, version) {
+  try {
+    const data = await fetchCartItems()
+    // 同步期间又有新数量请求时，以新请求的乐观值为准，旧响应不能覆盖。
+    if (version !== quantityVersions.get(String(skuId))) return false
+    const serverItem = (data || [])
+      .flatMap((shop) => shop.items || [])
+      .find((item) => String(item.skuId) === String(skuId))
+    const localItem = findCartItem(skuId)
+    if (serverItem && localItem) {
+      localItem.quantity = Number(serverItem.quantity)
+      localItem.price = serverItem.price
+      localItem.available = serverItem.available !== false
+      confirmedQuantities.set(String(skuId), localItem.quantity)
+      return true
+    }
+    return false
+  } catch (error) {
+    console.error('同步购物车数量失败:', error)
+    return false
+  }
+}
+
+function enqueueQuantityUpdate(item, quantity) {
+  const skuKey = String(item.skuId)
+  const version = Number(quantityVersions.get(skuKey) || 0) + 1
+  quantityVersions.set(skuKey, version)
+  item.quantity = quantity
+  const previous = quantityQueues.get(skuKey) || Promise.resolve()
+  const task = previous.catch(() => {}).then(async () => {
+    try {
+      await updateCartItemQuantity(item.id, quantity)
+      confirmedQuantities.set(skuKey, quantity)
+    } catch (error) {
+      console.error('商品数量更新失败:', error)
+      if (version === quantityVersions.get(skuKey)) {
+        const synced = await syncQuantityFromServer(skuKey, version)
+        if (version === quantityVersions.get(skuKey) && !synced) {
+          const currentItem = findCartItem(item.skuId)
+          const confirmed = confirmedQuantities.get(skuKey)
+          if (currentItem && confirmed != null) currentItem.quantity = confirmed
+        }
+        uni.showToast({
+          title: error?.message === 'AUTH_401' ? '请先登录' : (synced ? '数量更新失败，已同步最新数量' : '数量更新失败，请稍后重试'),
+          icon: 'none'
+        })
+      }
+    } finally {
+      if (quantityQueues.get(skuKey) === task) quantityQueues.delete(skuKey)
+    }
+  })
+  quantityQueues.set(skuKey, task)
+}
+
 function increaseQuantity(shopIndex, itemIndex) {
   const item = groupedCartItems.value[shopIndex].items[itemIndex]
-  const oldQuantity = item.quantity
-  item.quantity += 1
-
-  updateCartItemQuantity(item.id, item.quantity)
-    .catch((error) => {
-      console.error('商品数量更新失败:', error)
-      item.quantity = oldQuantity
-      uni.showToast({
-        title: '数量更新失败',
-        icon: 'none'
-      })
-    })
+  enqueueQuantityUpdate(item, item.quantity + 1)
 }
 
 function decreaseQuantity(shopIndex, itemIndex) {
   const item = groupedCartItems.value[shopIndex].items[itemIndex]
-  const oldQuantity = item.quantity
 
   if (item.quantity > 1) {
-    item.quantity -= 1
-    updateCartItemQuantity(item.id, item.quantity)
-      .catch((error) => {
-        console.error('商品数量更新失败:', error)
-        item.quantity = oldQuantity
-        uni.showToast({
-          title: '数量更新失败',
-          icon: 'none'
-        })
-      })
+    enqueueQuantityUpdate(item, item.quantity - 1)
     return
   }
 
@@ -306,27 +350,35 @@ function fetchCartData() {
 
   loading.value = true
   loadError.value = ''
+  const requestId = ++cartRequestId
   fetchCartItems()
     .then((data) => {
+      if (requestId !== cartRequestId) return
       groupedCartItems.value = (data || []).map((shop) => ({
         shopId: shop.shopId,
         shopName: shop.shopName,
         selected: false,
-        items: (shop.items || []).map((item) => ({
-          id: item.id,
-          skuId: item.skuId,
-          name: item.spuName,
-          spec: item.specs || [],
-          price: item.price,
-          quantity: item.quantity,
-          available: item.available !== false,
-          image: getStoragePreviewUrl(item.spuMainImage),
-          imageFailed: false,
-          selected: false
-        }))
+        items: (shop.items || []).map((item) => {
+          const pending = quantityQueues.has(String(item.skuId))
+          const localItem = pending ? findCartItem(item.skuId) : null
+          if (!pending) confirmedQuantities.set(String(item.skuId), Number(item.quantity))
+          return {
+            id: item.id,
+            skuId: item.skuId,
+            name: item.spuName,
+            spec: item.specs || [],
+            price: item.price,
+            quantity: localItem ? localItem.quantity : item.quantity,
+            available: item.available !== false,
+            image: getStoragePreviewUrl(item.spuMainImage),
+            imageFailed: false,
+            selected: false
+          }
+        })
       }))
     })
     .catch((error) => {
+      if (requestId !== cartRequestId) return
       if (error && error.message === 'AUTH_401') {
         handleAuthFailure()
         return
@@ -340,7 +392,7 @@ function fetchCartData() {
       })
     })
     .finally(() => {
-      loading.value = false
+      if (requestId === cartRequestId) loading.value = false
     })
 }
 

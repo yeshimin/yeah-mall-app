@@ -11,6 +11,34 @@
       </view>
       <AppIcon name="chevron" tone="muted" :size="40" />
     </view>
+
+    <!-- 会员资产 -->
+    <view v-if="!userLoading && !userError" class="profile-section member-card">
+      <view class="member-card-heading">
+        <view>
+          <text class="member-card-label">当前会员等级</text>
+          <text class="member-level-name">{{ userInfo.levelName || '普通会员' }}</text>
+        </view>
+        <view class="member-level-link" @click="openMemberLevel">
+          <text>会员等级</text>
+          <AppIcon name="chevron" tone="white" :size="28" />
+        </view>
+      </view>
+      <view class="member-stats">
+        <view class="member-stat">
+          <text class="member-stat-value">{{ userInfo.growthValue || 0 }}</text>
+          <text class="member-stat-label">成长值</text>
+        </view>
+        <view class="member-stat">
+          <text class="member-stat-value">{{ userInfo.pointsBalance || 0 }}</text>
+          <text class="member-stat-label">积分</text>
+        </view>
+        <view class="member-stat">
+          <text class="member-stat-value">{{ userInfo.couponCount || 0 }}</text>
+          <text class="member-stat-label">优惠券</text>
+        </view>
+      </view>
+    </view>
     
     <!-- 订单管理 -->
     <view class="profile-section profile-order-panel">
@@ -45,11 +73,12 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import AppIcon from '@/components/app-icon.vue'
 import { fetchOrderCounts, fetchUserDetail } from '../../utils/api.js'
 import { handleAuthFailure, isAuthenticated } from '../../utils/auth.js'
+import { getMallAppContext } from '../../utils/mall-app-context.js'
 import { getStoragePreviewUrl } from '../../utils/config.js'
 
 const userInfo = reactive({
@@ -59,7 +88,11 @@ const userInfo = reactive({
   mobile: '',
   account: '',
   gender: 0,
-  birthday: ''
+  birthday: '',
+  growthValue: 0,
+  levelName: '',
+  pointsBalance: 0,
+  couponCount: 0
 })
 const userLoading = ref(true)
 const userError = ref(false)
@@ -72,8 +105,10 @@ const orderStats = reactive([
   { name: '退款/售后', icon: '/static/profile-icons/refund.png', key: 'refundAndAfterSaleCount', status: 4, count: 0 }
 ])
 
-const menuGroups = [
+const baseMenuGroups = [
   [
+    { name: '会员等级', icon: '/static/profile-icons/diamond.png', url: '/pages/member/level' },
+    { name: '成长值明细', icon: '/static/profile-icons/clock.png', url: '/pages/member/growth-ledger' },
     { name: '我的收藏', icon: '/static/profile-icons/heart.png', url: '/pages/profile/favorites' },
     { name: '浏览足迹', icon: '/static/profile-icons/clock.png', url: '/pages/profile/browse-history' },
     { name: '我的优惠券', icon: '/static/profile-icons/ticket.png', url: '/pages/coupons/list' },
@@ -87,6 +122,33 @@ const menuGroups = [
   ]
 ]
 
+const shopContext = ref(getMallAppContext())
+
+const menuGroups = computed(() => {
+  const shopId = shopContext.value?.shopId
+  if (!shopId) {
+    // 商城模式：推广中心是跨店铺列表入口（仅推广一家店时列表页会直跳该店）
+    const distributionEntry = {
+      name: '推广中心',
+      icon: '/static/quick/store.png',
+      url: '/pages/distribution/my-shops'
+    }
+    return [
+      [...baseMenuGroups[0], distributionEntry],
+      ...baseMenuGroups.slice(1)
+    ]
+  }
+  const distributionEntry = {
+    name: '推广中心',
+    icon: '/static/profile-icons/diamond.png',
+    url: `/pages/distribution/center?shopId=${encodeURIComponent(shopId)}`
+  }
+  return [
+    [...baseMenuGroups[0], distributionEntry],
+    ...baseMenuGroups.slice(1)
+  ]
+})
+
 function loadUserInfo() {
   userLoading.value = true
   userError.value = false
@@ -99,7 +161,11 @@ function loadUserInfo() {
         mobile: data.mobile || '',
         account: data.account || '',
         gender: data.gender || 0,
-        birthday: data.birthday || ''
+        birthday: data.birthday || '',
+        growthValue: data.growthValue || 0,
+        levelName: data.levelName || '',
+        pointsBalance: data.pointsBalance || 0,
+        couponCount: data.couponCount || 0
       })
     })
     .catch((error) => {
@@ -149,6 +215,14 @@ function openMenu(menu) {
   uni.navigateTo({ url: menu.url })
 }
 
+function openMemberLevel() {
+  uni.navigateTo({ url: '/pages/member/level' })
+}
+
+function openGrowthLedger() {
+  uni.navigateTo({ url: '/pages/member/growth-ledger' })
+}
+
 function editProfile() {
   uni.navigateTo({
     url: '/pages/profile/edit'
@@ -156,6 +230,7 @@ function editProfile() {
 }
 
 onShow(() => {
+  shopContext.value = getMallAppContext()
   if (!isAuthenticated()) {
     handleAuthFailure()
     return
@@ -184,6 +259,68 @@ onShow(() => {
   border-radius: 0;
   background: var(--ym-surface);
   box-shadow: none;
+}
+
+.member-card {
+  padding: 28rpx 32rpx 30rpx;
+  color: #fff;
+  background: linear-gradient(135deg, var(--ym-brand-strong), var(--ym-brand));
+}
+
+.member-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+}
+
+.member-card-label {
+  display: block;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 22rpx;
+}
+
+.member-level-name {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 38rpx;
+  font-weight: 700;
+}
+
+.member-level-link {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 23rpx;
+}
+
+.member-stats {
+  display: flex;
+  margin-top: 30rpx;
+}
+
+.member-stat {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  flex-direction: column;
+  gap: 6rpx;
+  border-right: 1rpx solid rgba(255, 255, 255, 0.16);
+}
+
+.member-stat:last-child {
+  border-right: 0;
+}
+
+.member-stat-value {
+  font-size: 34rpx;
+  font-weight: 700;
+}
+
+.member-stat-label {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 21rpx;
 }
 
 .user-info {

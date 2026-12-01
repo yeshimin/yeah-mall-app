@@ -82,6 +82,26 @@
 				</view>
 				</view>
 
+				<view v-if="productVideoEnabled" class="product-video-block">
+					<video
+						v-if="!productVideoFailed"
+						class="product-video"
+						:src="productVideoUrl"
+						:poster="productVideoCover"
+						controls
+						show-center-play-btn
+						playsinline
+						@error="productVideoFailed = true"
+					></video>
+					<image
+						v-else-if="productVideoCover"
+						class="product-video-fallback"
+						:src="productVideoCover"
+						mode="aspectFill"
+					></image>
+					<view v-else class="product-video-fallback"><text>视频暂时无法播放</text></view>
+				</view>
+
 				<view v-if="scene === 'seckill'" class="seckill-detail-band">
 					<view class="seckill-band-session">
 						<text class="seckill-session-name">{{ seckillSessionName }}</text>
@@ -95,9 +115,13 @@
 
 				<!-- 价格区域 -->
 				<view class="price-section">
-					<text class="current-price">￥{{ productPriceText }}</text>
-					<text v-if="scene === 'seckill' && seckillOriginPriceText" class="seckill-origin-price">￥{{ seckillOriginPriceText }}</text>
-					<text v-if="scene === 'groupBuy' && groupBuyOriginPriceText" class="group-buy-origin-price">￥{{ groupBuyOriginPriceText }}</text>
+					<view class="price-main">
+						<text v-if="hasMemberPrice" class="member-price-badge">会员价</text>
+						<text class="current-price">￥{{ productPriceText }}</text>
+						<text v-if="productOriginalPriceText" class="original-price">￥{{ productOriginalPriceText }}</text>
+						<text v-if="scene === 'seckill' && seckillOriginPriceText" class="seckill-origin-price">￥{{ seckillOriginPriceText }}</text>
+						<text v-if="scene === 'groupBuy' && groupBuyOriginPriceText" class="group-buy-origin-price">￥{{ groupBuyOriginPriceText }}</text>
+					</view>
 				</view>
 			
 			<!-- 商品名称区域 -->
@@ -325,7 +349,8 @@
 						<image class="popup-image" :src="banners[0] || '/static/logo.png'" mode="aspectFill"></image>
 						<view class="popup-info">
 							<view class="popup-price-row">
-								<text class="popup-price">￥{{ formatMoney(getCurrentSkuInfo().price) }}</text>
+								<text v-if="hasCurrentMemberPrice" class="popup-member-badge">会员价</text>
+								<text class="popup-price">￥{{ formatMoney(purchasePriceValue) }}</text>
 								<text v-if="purchaseOriginalPriceText" class="popup-origin-price">￥{{ purchaseOriginalPriceText }}</text>
 							</view>
 							<text class="popup-stock" v-if="getCurrentSkuInfo().stock > 0">库存 {{ getCurrentSkuInfo().stock }} 件</text>
@@ -404,14 +429,20 @@
 
 <script setup>
 import { computed, getCurrentInstance, nextTick, reactive, ref } from 'vue'
-import { onLoad, onReady, onShareAppMessage, onShareTimeline, onUnload } from '@dcloudio/uni-app'
+import { onLoad, onReady, onShareAppMessage, onShareTimeline, onShow, onUnload } from '@dcloudio/uni-app'
 import CustomNavBar from '../../components/custom-nav-bar.vue'
 import AppIcon from '@/components/app-icon.vue'
 import { fetchReviewSummary } from '@/utils/api.js'
-import { authRequest, getToken, handleAuthFailure } from '@/utils/auth.js'
+import { authRequest, getToken, handleAuthFailure, isAuthenticated } from '@/utils/auth.js'
 import { BASE_API, getStoragePreviewUrl } from '@/utils/config.js'
 import { getPrivacyPreferences } from '@/utils/preferences.js'
 import { isShopAppBuild } from '@/utils/mall-app-context.js'
+import {
+  bindDistributionInvite,
+  captureInviteCodeFromQuery,
+  getMyInviteCode,
+  recordDistributionVisit
+} from '@/utils/distribution.js'
 
 const instance = getCurrentInstance()
 const shopApp = isShopAppBuild()
@@ -437,9 +468,14 @@ const reviewSummary = reactive({
   topReviews: []
 })
 const shop = ref({})
+const productVideoFailed = ref(false)
+const currentShopId = ref('')
+let pendingInviteCode = ''
+let inviteBindingRequested = false
 const shopPurchasable = computed(() => shop.value?.isEnabled !== false && shop.value?.isOpen !== false)
 const shopStatusText = computed(() => shop.value?.isEnabled === false ? '店铺已被平台停用' : '店铺暂停营业')
 const scene = ref('')
+const memberPricingActive = ref(isAuthenticated())
 const activityBeginTime = ref('')
 const activityEndTime = ref('')
 const activityId = ref('')
@@ -541,6 +577,21 @@ const seckillUnavailableTitle = computed(() => {
 
 const isCampaignScene = computed(() => scene.value === 'seckill' || scene.value === 'groupBuy')
 
+const productVideoEnabled = computed(() =>
+  !isCampaignScene.value &&
+  (shop.value?.videoEnabled === true || Number(shop.value?.videoEnabled) === 1) &&
+  Boolean(product.value?.videoFileKey)
+)
+
+const productVideoUrl = computed(() =>
+  productVideoEnabled.value ? getStoragePreviewUrl(product.value.videoFileKey) : ''
+)
+
+const productVideoCover = computed(() => {
+  if (product.value?.videoCoverFileKey) return getStoragePreviewUrl(product.value.videoCoverFileKey)
+  return banners.value[0] || ''
+})
+
 const campaignPurchasable = computed(() => {
   if (!shopPurchasable.value) return false
   if (scene.value === 'seckill') return seckillPurchasable.value
@@ -577,8 +628,23 @@ const purchaseSheetSubtitle = computed(() => {
   return purchaseMode.value === 'cart' ? '选择商品规格和加入数量' : '选择商品规格和购买数量'
 })
 
+const hasCurrentMemberPrice = computed(() => {
+  if (!memberPricingActive.value || isCampaignScene.value) return false
+  return isValidMemberPrice(getCurrentSkuInfo().memberPrice)
+})
+
+const purchasePriceValue = computed(() => {
+  const sku = getCurrentSkuInfo()
+  if (memberPricingActive.value && !isCampaignScene.value && isValidMemberPrice(sku.memberPrice)) return sku.memberPrice
+  return sku.price
+})
+
 const purchaseOriginalPriceText = computed(() => {
-  if (!isCampaignScene.value) return ''
+  if (!isCampaignScene.value) {
+    if (!hasCurrentMemberPrice.value) return ''
+    const value = Number(getCurrentSkuInfo().price)
+    return Number.isFinite(value) ? value.toFixed(2) : ''
+  }
   const value = Number(getCurrentSkuInfo().originPrice)
   return Number.isFinite(value) ? value.toFixed(2) : ''
 })
@@ -606,7 +672,33 @@ const purchaseConfirmText = computed(() => {
   return '确认，去结算'
 })
 
+const memberPriceRangeText = computed(() => {
+  if (!memberPricingActive.value || scene.value === 'seckill' || scene.value === 'groupBuy') return ''
+  const prices = skus.value
+    .map((sku) => sku.memberPrice)
+    .filter(isValidMemberPrice)
+    .map((price) => Number(price))
+  if (!prices.length) return ''
+  const minPrice = Math.min(...prices)
+  const maxPrice = Math.max(...prices)
+  return maxPrice > minPrice ? `${minPrice.toFixed(2)} - ${maxPrice.toFixed(2)}` : minPrice.toFixed(2)
+})
+
+const hasMemberPrice = computed(() => Boolean(memberPriceRangeText.value))
+
+const productOriginalPriceText = computed(() => {
+  if (!hasMemberPrice.value) return ''
+  const minPrice = Number(product.value.minPrice)
+  const maxPrice = Number(product.value.maxPrice)
+  if (!Number.isFinite(minPrice)) return ''
+  if (Number.isFinite(maxPrice) && maxPrice > minPrice) {
+    return `${minPrice.toFixed(2)} - ${maxPrice.toFixed(2)}`
+  }
+  return minPrice.toFixed(2)
+})
+
 const productPriceText = computed(() => {
+  if (hasMemberPrice.value) return memberPriceRangeText.value
   if ((scene.value === 'seckill' || scene.value === 'groupBuy')
       && selectedSku.value && Number.isFinite(Number(selectedSku.value.price))) {
     return Number(selectedSku.value.price).toFixed(2)
@@ -701,10 +793,9 @@ const groupChoiceText = computed(() => {
 
 function request(options) {
   return new Promise((resolve, reject) => {
-    uni.request({
-      ...options,
-      success: resolve,
-      fail: reject
+    // authRequest 统一附加 token 并处理 HTTP/业务 401，页面不再重复跳登录页。
+    authRequest(options, resolve, (error) => {
+      reject(new Error(error?.data?.code === 401 || error?.statusCode === 401 ? 'AUTH_401' : (error?.errMsg || '网络错误')))
     })
   })
 }
@@ -719,6 +810,10 @@ function formatMoney(value) {
   return value == null || value === '' || !Number.isFinite(Number(value)) ? '--' : Number(value).toFixed(2)
 }
 
+function isValidMemberPrice(value) {
+  return value != null && value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0
+}
+
 function startSeckillClock() {
   if (seckillClockTimer) return
   seckillClock.value = Date.now()
@@ -727,17 +822,8 @@ function startSeckillClock() {
   }, 1000)
 }
 
-function buildAuthHeader() {
-  const header = {
-    'Content-Type': 'application/json'
-  }
-  const token = getToken()
-
-  if (token) {
-    header.Authorization = `Bearer ${token}`
-  }
-
-  return header
+function buildAuthHeader(extraHeaders = {}) {
+  return { 'Content-Type': 'application/json', ...extraHeaders }
 }
 
 function processRichText(html) {
@@ -793,10 +879,15 @@ function openSpecChoice() {
 
 function buildSharePath() {
   const params = [`productId=${encodeURIComponent(currentProductId.value)}`]
+  const shareShopId = shop.value.shopId || currentShopId.value
+  if (shareShopId) params.push(`shopId=${encodeURIComponent(shareShopId)}`)
   if (scene.value) params.push(`scene=${encodeURIComponent(scene.value)}`)
   if (activityId.value) params.push(`activityId=${encodeURIComponent(activityId.value)}`)
   if (activityBeginTime.value) params.push(`activityBeginTime=${encodeURIComponent(activityBeginTime.value)}`)
   if (activityEndTime.value) params.push(`activityEndTime=${encodeURIComponent(activityEndTime.value)}`)
+  // 推广员分享时携带自己的邀请码，对方打开即绑定关系
+  const myInviteCode = getMyInviteCode()
+  if (myInviteCode) params.push(`inviteCode=${encodeURIComponent(myInviteCode)}`)
   return `/pages/product/detail?${params.join('&')}`
 }
 
@@ -805,7 +896,8 @@ function shareProduct() {
   const path = buildSharePath()
 
   // #ifdef H5
-  const url = typeof window !== 'undefined' ? window.location.href : path
+  // H5 复制带邀请码的完整链接，对方打开即可绑定关系
+  const url = `${window.location.origin}${window.location.pathname}#${path}`
   if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
     navigator.share({ title, url }).catch(() => {})
     return
@@ -989,6 +1081,7 @@ async function fetchProductDetail(productId, sceneValue) {
 
 	    const data = res.data.data || {}
 	    product.value = data.product || {}
+    productVideoFailed.value = false
 	    groupBuyPurchasable.value = sceneValue !== 'groupBuy' || data.activityPurchasable === true
 	    if (sceneValue === 'groupBuy') {
 	      groupBuyActivityStatus.value = String(data.activityStatus || '')
@@ -1027,7 +1120,9 @@ async function fetchProductDetail(productId, sceneValue) {
       mainImage: getStoragePreviewUrl(sku.mainImage)
     }))
     shop.value = data.shop || {}
-	    selectedSku.value = (sceneValue === 'seckill' || sceneValue === 'groupBuy')
+    currentShopId.value = String(shop.value.shopId || currentShopId.value || '').trim()
+    bindInviteWithShopContext()
+    selectedSku.value = (sceneValue === 'seckill' || sceneValue === 'groupBuy')
 	      ? (skus.value.find((sku) => Number(sku.stock || 0) > 0) || null)
 	      : null
     selectedQuantity.value = 1
@@ -1694,6 +1789,7 @@ function getCurrentSkuInfo() {
   return {
     id: matchedSku.id,
     price: matchedSku.price,
+    memberPrice: matchedSku.memberPrice,
     stock: matchedSku.stock
   }
 }
@@ -1780,11 +1876,30 @@ async function confirmSpec() {
   navigateToOrderConfirm(currentSkuInfo.id, quantity)
 }
 
+function bindInviteWithShopContext() {
+  const inviteCode = pendingInviteCode
+  if (!inviteCode || !getToken() || !currentShopId.value || inviteBindingRequested) {
+    return
+  }
+
+  inviteBindingRequested = true
+  bindDistributionInvite(inviteCode, currentShopId.value)
+    .catch(() => {
+      inviteBindingRequested = false
+    })
+  recordDistributionVisit(inviteCode).catch(() => {})
+}
+
 onLoad((options = {}) => {
   const productId = options.productId || options.id
   const sceneValue = options.scene || ''
   scene.value = sceneValue
   currentProductId.value = productId || ''
+  currentShopId.value = String(options.shopId || '').trim()
+
+  // 邀请码必须携带店铺上下文；商品详情加载完成或登录返回后补齐 shopId 再绑定。
+  pendingInviteCode = captureInviteCodeFromQuery(options)
+  bindInviteWithShopContext()
 
   if (sceneValue === 'seckill' || sceneValue === 'groupBuy') {
     activityBeginTime.value = options.activityBeginTime ? decodeURIComponent(options.activityBeginTime) : ''
@@ -1795,6 +1910,11 @@ onLoad((options = {}) => {
   }
 
 	  fetchProductDetail(productId, sceneValue)
+})
+
+onShow(() => {
+  memberPricingActive.value = isAuthenticated()
+  bindInviteWithShopContext()
 })
 
 onUnload(() => {
@@ -2924,6 +3044,27 @@ onShareTimeline(() => ({
   position: relative;
 }
 
+.product-video-block {
+  width: 100%;
+  background: #000;
+}
+
+.product-video {
+  width: 100%;
+  height: 440rpx;
+}
+
+.product-video-fallback {
+  display: flex;
+  width: 100%;
+  height: 440rpx;
+  align-items: center;
+  justify-content: center;
+  color: var(--ym-muted);
+  background: var(--ym-paper);
+  font-size: 24rpx;
+}
+
 .detail-side-actions {
   position: absolute;
   z-index: 5;
@@ -2965,6 +3106,29 @@ onShareTimeline(() => ({
 .price-section {
   padding: 30rpx 32rpx 16rpx;
   background: var(--ym-surface);
+}
+
+.price-main {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.member-price-badge,
+.popup-member-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 4rpx 12rpx;
+  border: 1rpx solid var(--ym-brand);
+  border-radius: 8rpx;
+  color: var(--ym-brand-strong);
+  background: var(--ym-brand-soft);
+  font-size: 20rpx;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
 .current-price {

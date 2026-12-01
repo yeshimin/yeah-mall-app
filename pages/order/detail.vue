@@ -195,6 +195,7 @@ import AppIcon from '@/components/app-icon.vue'
 import {
   cancelOrder,
   confirmReceive,
+  mockPayOrder,
   fetchOrderDetail,
   fetchPaymentInfo
 } from '../../utils/api.js'
@@ -547,6 +548,21 @@ async function startPayment() {
   try {
     const paymentData = await fetchPaymentInfo(orderInfo.orderId)
     uni.hideLoading()
+    const method = String(paymentData.paymentMethod || paymentData.tradeType || '').toUpperCase()
+    if (method === 'WX_H5' || method === 'H5') {
+      if (!paymentData.h5Url) throw new Error('获取H5支付链接失败')
+      if (typeof window === 'undefined') {
+        uni.showToast({ title: 'H5支付仅可在H5客户端使用', icon: 'none' })
+        return
+      }
+      window.location.href = paymentData.h5Url
+      return
+    }
+    if (method === 'MOCK' || paymentData.mockPayment === true) {
+      const result = await mockPayOrder(orderInfo.orderId)
+      navigateToPayResult(result.paySuccess ? 'success' : 'fail')
+      return
+    }
     uni.requestPayment({
       provider: 'wxpay',
       timeStamp: paymentData.timestamp,

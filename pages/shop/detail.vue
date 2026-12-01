@@ -31,6 +31,15 @@
         <!-- #endif -->
       </view>
 
+      <view v-if="distribution.enabled" class="distribution-shop-entry" @click="openDistribution">
+        <view class="distribution-entry-icon"><AppIcon name="users" tone="brand" :size="36" /></view>
+        <view class="distribution-entry-copy">
+          <text class="distribution-entry-title">{{ distribution.promoterStatus === '2' ? '推广中心' : '成为店铺推广员' }}</text>
+          <text class="distribution-entry-desc">{{ distribution.promoterStatus === '2' ? `我的邀请码 ${distribution.inviteCode}` : '邀请好友下单，赚取商家佣金' }}</text>
+        </view>
+        <AppIcon name="chevron" tone="muted" :size="26" />
+      </view>
+
       <swiper
         v-if="activeTab === 'products' && banners.length"
         class="shop-banner"
@@ -181,7 +190,7 @@
 
 <script setup>
 import { computed, reactive, ref } from 'vue'
-import { onLoad, onReachBottom, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app'
+import { onLoad, onShow, onReachBottom, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app'
 import EmptyState from '@/components/empty-state.vue'
 import ListBoundary from '@/components/list-boundary.vue'
 import AppIcon from '@/components/app-icon.vue'
@@ -194,11 +203,21 @@ import {
   receiveShopCoupon
 } from '@/utils/api.js'
 import { getToken } from '@/utils/auth.js'
+import {
+  bindDistributionInvite,
+  buildShopInviteLink,
+  captureInviteCodeFromQuery,
+  fetchDistributionCenter,
+  getMyInviteCode,
+  recordDistributionVisit,
+  saveMyInviteCode
+} from '@/utils/distribution.js'
 import { getStoragePreviewUrl } from '@/utils/config.js'
 
 const shopId = ref('')
 const fallbackShopName = ref('店铺')
 const shop = reactive({ id: '', shopNo: '', shopName: '', shopLogo: '', shopIntro: '', isEnabled: true, isOpen: true, productCount: 0, onSaleProductCount: 0 })
+const distribution = reactive({ enabled: false, promoterStatus: '', inviteCode: '' })
 const banners = ref([])
 const coupons = ref([])
 const categories = ref([])
@@ -234,6 +253,18 @@ const activeChildren = computed(() => {
   if (!root) return []
   return root.children?.length ? root.children : [root]
 })
+function applyDistributionData(data) {
+  Object.assign(distribution, {
+    enabled: Boolean(data.enabled),
+    promoterStatus: data.promoterStatus || '',
+    inviteCode: data.inviteCode || ''
+  })
+  if (distribution.promoterStatus === '2' && distribution.inviteCode) {
+    // 缓存自己的邀请码，供商品页等其他分享场景携带
+    saveMyInviteCode(distribution.inviteCode)
+  }
+}
+
 async function loadPage() {
   if (!shopId.value) {
     loading.value = false
@@ -243,13 +274,19 @@ async function loadPage() {
   loading.value = true
   error.value = ''
   try {
-    const [detail, bannerList, couponList, categoryTree] = await Promise.all([
+    // 分销入口配置是店铺级公开信息，匿名也请求；未登录时后端仅返回 enabled 等配置
+    const distributionPromise = fetchDistributionCenter(shopId.value).catch(() => null)
+    const [detail, bannerList, couponList, categoryTree, distributionData] = await Promise.all([
       fetchShopDetail(shopId.value),
       fetchShopBanners(shopId.value).catch(() => []),
       fetchShopCoupons(shopId.value).catch(() => []),
-      fetchProductCategoryTree(shopId.value).catch(() => [])
+      fetchProductCategoryTree(shopId.value).catch(() => []),
+      distributionPromise
     ])
     Object.assign(shop, detail || {})
+    if (distributionData) {
+      applyDistributionData(distributionData)
+    }
     banners.value = bannerList
     coupons.value = couponList
     categories.value = categoryTree
@@ -352,21 +389,41 @@ function contactService() {
 }
 
 function sharePayload() {
+  const inviteCode = distribution.inviteCode || getMyInviteCode()
+  const inviteQuery = inviteCode
+    ? `&inviteCode=${encodeURIComponent(inviteCode)}`
+    : ''
   return {
     title: shop.shopName || '店铺',
-    path: `/pages/shop/detail?shopId=${encodeURIComponent(shopId.value)}&shopName=${encodeURIComponent(shop.shopName || '')}`,
+    path: `/pages/shop/detail?shopId=${encodeURIComponent(shopId.value)}&shopName=${encodeURIComponent(shop.shopName || '')}${inviteQuery}`,
     imageUrl: previewUrl(banners.value[0]?.imageUrl || shop.shopLogo)
   }
 }
 
+function openDistribution() {
+  if (!getToken()) {
+    uni.navigateTo({ url: '/pages/login/index' })
+    return
+  }
+  uni.navigateTo({
+    url: `/pages/distribution/center?shopId=${encodeURIComponent(shopId.value)}&shopName=${encodeURIComponent(shop.shopName || '')}`
+  })
+}
+
 async function shareShop() {
   const payload = sharePayload()
-  const url = typeof window !== 'undefined' ? window.location.href : payload.path
+  // #ifdef H5
+  // H5 复制带邀请码的完整链接，对方打开即可绑定关系
+  const url = buildShopInviteLink(shopId.value, distribution.inviteCode || getMyInviteCode())
   if (typeof navigator !== 'undefined' && navigator.share) {
     await navigator.share({ title: payload.title, url }).catch(() => {})
     return
   }
   uni.setClipboardData({ data: url, success: () => uni.showToast({ title: '链接已复制', icon: 'none' }) })
+  // #endif
+  // #ifndef H5
+  uni.setClipboardData({ data: payload.path, success: () => uni.showToast({ title: '分享信息已复制', icon: 'none' }) })
+  // #endif
 }
 
 function formatProductPrice(product) {
@@ -378,20 +435,67 @@ function formatProductPrice(product) {
 onShareAppMessage(() => sharePayload())
 onShareTimeline(() => {
   const payload = sharePayload()
-  return { title: payload.title, query: `shopId=${encodeURIComponent(shopId.value)}&shopName=${encodeURIComponent(shop.shopName || '')}`, imageUrl: payload.imageUrl }
+  return { title: payload.title, query: `shopId=${encodeURIComponent(shopId.value)}&shopName=${encodeURIComponent(shop.shopName || '')}${distribution.inviteCode ? `&inviteCode=${encodeURIComponent(distribution.inviteCode)}` : ''}`, imageUrl: payload.imageUrl }
 })
 
 onLoad((options = {}) => {
-  uni.setNavigationBarTitle({ title: '店铺' })
   shopId.value = options.shopId || ''
+  const inviteCode = captureInviteCodeFromQuery(options)
+  if (inviteCode && getToken() && shopId.value) {
+    bindDistributionInvite(inviteCode, shopId.value).catch(() => {})
+    recordDistributionVisit(inviteCode).catch(() => {})
+  }
+  uni.setNavigationBarTitle({ title: '店铺' })
   fallbackShopName.value = options.shopName ? decodeURIComponent(options.shopName) : '店铺'
   loadPage()
+})
+
+// 登录成功返回店铺页时刷新分销入口：成为店铺推广员 → 推广中心
+let firstShow = true
+onShow(() => {
+  if (firstShow) {
+    firstShow = false
+    return
+  }
+  if (!getToken() || !shopId.value) return
+  fetchDistributionCenter(shopId.value)
+    .then((data) => data && applyDistributionData(data))
+    .catch(() => {})
 })
 
 onReachBottom(() => loadProducts())
 </script>
 
 <style scoped>
+.distribution-shop-entry {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  margin: 20rpx 32rpx 24rpx;
+  padding: 24rpx;
+  border-radius: 24rpx;
+  background: var(--ym-brand-soft);
+  border: 1rpx solid var(--ym-line);
+}
+.distribution-entry-icon {
+  display: flex;
+  width: 76rpx;
+  height: 76rpx;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 20rpx;
+  background: #ffffff;
+}
+.distribution-entry-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+.distribution-entry-title { color: var(--ym-ink); font-size: 26rpx; font-weight: 700; }
+.distribution-entry-desc { color: var(--ym-muted); font-size: 21rpx; }
 .shop-page { min-height: 100vh; box-sizing: border-box; padding-bottom: calc(160rpx + env(safe-area-inset-bottom)); background: #fff; color: var(--ym-ink); }
 .page-state { display: flex; min-height: 70vh; align-items: center; justify-content: center; flex-direction: column; gap: 18rpx; color: var(--ym-muted); font-size: 26rpx; }
 .state-title { color: var(--ym-ink); font-size: 34rpx; font-weight: 700; }
@@ -411,12 +515,12 @@ onReachBottom(() => loadProducts())
 .shop-banner image { width: 100%; height: 100%; }
 .coupon-scroll { width: 100%; margin-top: 26rpx; white-space: nowrap; }
 .coupon-row { display: inline-flex; gap: 18rpx; padding: 0 28rpx; }
-.coupon-card { display: flex; width: 560rpx; min-height: 118rpx; align-items: center; box-sizing: border-box; padding: 18rpx 20rpx; border-radius: 18rpx; background: #fff3ee; }
-.coupon-value { width: 122rpx; color: var(--ym-price); font-size: 40rpx; font-weight: 700; }
+.coupon-card { display: flex; width: auto; min-width: 540rpx; max-width: 680rpx; min-height: 118rpx; align-items: center; gap: 16rpx; box-sizing: border-box; padding: 18rpx 20rpx; border-radius: 18rpx; background: #fff3ee; }
+.coupon-value { flex: none; min-width: 104rpx; color: var(--ym-price); font-size: 40rpx; font-weight: 700; }
 .coupon-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 10rpx; }
 .coupon-copy text:first-child { overflow: hidden; font-size: 24rpx; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .coupon-copy text:last-child { color: var(--ym-muted); font-size: 20rpx; }
-.coupon-card button { width: 92rpx; height: 54rpx; padding: 0; border: 0; border-radius: 27rpx; color: #fff; background: var(--ym-price); font-size: 21rpx; line-height: 54rpx; }
+.coupon-card button { flex: none; width: 92rpx; height: 54rpx; padding: 0; border: 0; border-radius: 27rpx; color: #fff; background: var(--ym-price); font-size: 21rpx; line-height: 54rpx; }
 .coupon-card button::after { border: 0; }
 .coupon-card button[disabled] { color: var(--ym-muted); background: #e6e8e7; }
 .products-view { padding: 28rpx; }

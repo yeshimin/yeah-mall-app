@@ -8,6 +8,24 @@ import {
 } from '@/utils/mall-app-context.js'
 import { bindCurrentWxIdentity } from '@/utils/wx-identity.js'
 import { getNotificationPreferences } from '@/utils/preferences.js'
+import {
+  captureInviteCodeFromQuery,
+  recordDistributionVisit,
+  savePendingInviteCode
+} from '@/utils/distribution.js'
+
+function captureInviteFromLaunch(options = {}) {
+  let code = captureInviteCodeFromQuery(options.query || {})
+  if (!code && typeof window !== 'undefined') {
+    const search = new URLSearchParams(window.location.search)
+    const hashQuery = String(window.location.hash || '').split('?')[1] || ''
+    code = search.get('inviteCode') || new URLSearchParams(hashQuery).get('inviteCode') || ''
+    if (code) savePendingInviteCode(code)
+  }
+  if (code && uni.getStorageSync('token')) {
+    recordDistributionVisit(code).catch(() => {})
+  }
+}
 
 function currentPageRoute() {
   const pages = getCurrentPages()
@@ -44,7 +62,8 @@ function ensureWxIdentity() {
   })
 }
 
-onLaunch(() => {
+onLaunch((options = {}) => {
+  captureInviteFromLaunch(options)
   wsManager.on('biz-handle', 'cs-chat.mch', handleServiceNotification)
   ensureMallAppContext().catch((error) => {
     console.error('商城App上下文加载失败', error)
