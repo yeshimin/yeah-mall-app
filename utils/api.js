@@ -359,7 +359,7 @@ export const fetchCartItems = () => {
 };
 
 // Function to fetch order preview data
-export const fetchOrderPreview = (items) => {
+export const fetchOrderPreview = (items, addressId = null) => {
   return new Promise((resolve, reject) => {
     uni.request({
       url: `${BASE_API}/app/order/preview`,
@@ -369,7 +369,8 @@ export const fetchOrderPreview = (items) => {
         'Content-Type': 'application/json'
       },
       data: {
-        items: items
+        items: items,
+        ...(addressId ? { addressId } : {})
       },
       success: (res) => {
         // 全局认证失败处理
@@ -1146,6 +1147,36 @@ export const fetchLegalContent = () => {
       fail: reject
     })
   })
+}
+
+// 记录当前登录会员同意的协议版本
+export const recordLegalConsent = (docType, docVersionId, versionNo) => {
+  return new Promise((resolve, reject) => {
+    uni.request({
+      url: `${BASE_API}/app/legal/consent`,
+      method: 'POST',
+      header: createRequestHeader(),
+      data: { docType, docVersionId, versionNo },
+      success: (res) => {
+        if (res.statusCode === 200 && res.data.code === 0) {
+          resolve()
+        } else {
+          reject(new Error(res.data.message || '记录协议同意失败'))
+        }
+      },
+      fail: reject
+    })
+  })
+}
+
+// 登录或注册成功后记录服务协议与隐私政策同意
+export const recordAcceptedLegalDocuments = async () => {
+  const content = await fetchLegalContent()
+  const documents = [
+    ['SERVICE_AGREEMENT', content.serviceAgreementVersionId, content.serviceAgreementVersionNo],
+    ['PRIVACY_POLICY', content.privacyPolicyVersionId, content.privacyPolicyVersionNo]
+  ].filter(([, id]) => Boolean(id))
+  await Promise.all(documents.map(([type, id, versionNo]) => recordLegalConsent(type, id, versionNo)))
 }
 
 // 获取商品评价列表

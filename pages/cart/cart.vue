@@ -29,9 +29,9 @@
         </view>
 
         <!-- 店铺内商品列表 -->
-        <view class="cart-item" :class="{ unavailable: !item.available }" v-for="(item, itemIndex) in shop.items" :key="item.id">
+        <view class="cart-item" :class="{ unavailable: !item.available, 'sold-out': item.soldOut }" v-for="(item, itemIndex) in shop.items" :key="item.id">
           <view class="item-selector" @click="toggleItemSelection(shopIndex, itemIndex)">
-            <view class="selector" :class="{ selected: item.selected, disabled: !item.available }">
+            <view class="selector" :class="{ selected: item.selected, disabled: !isPurchasable(item) }">
               <AppIcon v-if="item.selected" name="check" tone="white" :size="26" />
             </view>
           </view>
@@ -42,10 +42,11 @@
           <view class="item-info">
             <text class="item-name">{{ item.name }}</text>
             <text v-if="!item.available" class="item-unavailable">商品已下架</text>
+            <text v-else-if="item.soldOut" class="item-unavailable">已售罄</text>
             <text class="item-spec">{{ item.spec.map(spec => `${spec.specName}:${spec.optName}`).join(';') }}</text>
             <view class="item-price-controls">
               <text class="item-price">¥{{ item.price }}</text>
-              <view class="quantity-controls" v-if="!isEditing && item.available">
+              <view class="quantity-controls" v-if="!isEditing && item.available && !item.soldOut">
                 <view class="control-btn" @click="decreaseQuantity(shopIndex, itemIndex)"><AppIcon name="minus" tone="ink" :size="24" /></view>
                 <text class="quantity">{{ item.quantity }}</text>
                 <view class="control-btn" @click="increaseQuantity(shopIndex, itemIndex)"><AppIcon name="plus" tone="ink" :size="24" /></view>
@@ -128,7 +129,7 @@ const selectedCount = computed(() => {
 })
 
 const isAllSelected = computed(() => {
-  const allItems = groupedCartItems.value.flatMap((shop) => shop.items).filter((item) => item.available)
+  const allItems = groupedCartItems.value.flatMap((shop) => shop.items).filter(isPurchasable)
   return allItems.length > 0 && allItems.every((item) => item.selected)
 })
 
@@ -149,13 +150,17 @@ function handleCartImageError(item) {
   item.imageFailed = true
 }
 
+function isPurchasable(item) {
+  return item && item.available && !item.soldOut
+}
+
 function toggleItemSelection(shopIndex, itemIndex) {
   const item = groupedCartItems.value[shopIndex].items[itemIndex]
-  if (!item.available) return
+  if (!isPurchasable(item)) return
   item.selected = !item.selected
 
   const shop = groupedCartItems.value[shopIndex]
-  const availableItems = shop.items.filter((shopItem) => shopItem.available)
+  const availableItems = shop.items.filter(isPurchasable)
   shop.selected = availableItems.length > 0 && availableItems.every((shopItem) => shopItem.selected)
 }
 
@@ -163,7 +168,7 @@ function toggleShopSelection(shopIndex) {
   const shop = groupedCartItems.value[shopIndex]
   shop.selected = !shop.selected
   shop.items.forEach((item) => {
-    item.selected = item.available ? shop.selected : false
+    item.selected = isPurchasable(item) ? shop.selected : false
   })
 }
 
@@ -172,7 +177,7 @@ function toggleSelectAll() {
   groupedCartItems.value.forEach((shop) => {
     shop.selected = nextValue
     shop.items.forEach((item) => {
-      item.selected = item.available ? nextValue : false
+      item.selected = isPurchasable(item) ? nextValue : false
     })
   })
 }
@@ -203,6 +208,8 @@ async function syncQuantityFromServer(skuId, version) {
       localItem.quantity = Number(serverItem.quantity)
       localItem.price = serverItem.price
       localItem.available = serverItem.available !== false
+      localItem.stock = serverItem.stock != null ? Number(serverItem.stock) : null
+      localItem.soldOut = localItem.available && localItem.stock != null && localItem.stock <= 0
       confirmedQuantities.set(String(skuId), localItem.quantity)
       return true
     }
@@ -246,6 +253,10 @@ function enqueueQuantityUpdate(item, quantity) {
 
 function increaseQuantity(shopIndex, itemIndex) {
   const item = groupedCartItems.value[shopIndex].items[itemIndex]
+  if (item.stock != null && item.quantity >= item.stock) {
+    uni.showToast({ title: '库存不足', icon: 'none' })
+    return
+  }
   enqueueQuantityUpdate(item, item.quantity + 1)
 }
 
@@ -370,6 +381,8 @@ function fetchCartData() {
             price: item.price,
             quantity: localItem ? localItem.quantity : item.quantity,
             available: item.available !== false,
+            stock: item.stock != null ? Number(item.stock) : null,
+            soldOut: item.available !== false && item.stock != null && Number(item.stock) <= 0,
             image: getStoragePreviewUrl(item.spuMainImage),
             imageFailed: false,
             selected: false
@@ -511,7 +524,10 @@ onShow(() => {
 
 .cart-item.unavailable .item-image,
 .cart-item.unavailable .item-name,
-.cart-item.unavailable .item-spec {
+.cart-item.unavailable .item-spec,
+.cart-item.sold-out .item-image,
+.cart-item.sold-out .item-name,
+.cart-item.sold-out .item-spec {
   opacity: 0.55;
 }
 

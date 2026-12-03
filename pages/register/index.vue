@@ -46,6 +46,7 @@ import { skipAuthToBrowse } from '@/utils/auth.js'
 import { ensureMallAppContext, getMallAppContext, isShopAppBuild } from '@/utils/mall-app-context.js'
 import wsManager from '@/utils/websocket.js'
 import { bindCurrentWxIdentity } from '@/utils/wx-identity.js'
+import { recordAcceptedLegalDocuments } from '@/utils/api.js'
 import {
   captureInviteCodeFromQuery,
   clearPendingInviteCode,
@@ -182,6 +183,9 @@ function handleRegister() {
         clearPendingInviteCode()
         persistUserInfo(token)
         uni.showToast({ title: '注册并登录成功', icon: 'success' })
+        recordAcceptedLegalDocuments().catch((error) => {
+          console.warn('协议同意记录失败，将在下次登录时重试', error)
+        })
         wsManager.init()
         bindCurrentWxIdentity().catch((error) => {
           console.warn('微信身份绑定失败，将在下次启动时重试', error)

@@ -43,6 +43,7 @@
 						<view class="goods-info">
 							<text class="goods-name">{{ item.name }}</text>
 							<text class="goods-spec">{{ item.spec || '默认规格' }}</text>
+							<text v-if="item.insufficient" class="goods-stock-warning">库存不足，请刷新后重试</text>
 							<view class="goods-price-quantity">
 								<text class="goods-price">¥{{ item.price }}</text>
 								<text class="goods-quantity">×{{ item.quantity }}</text>
@@ -211,7 +212,12 @@ const mockPaymentEnabled = ref(false)
 const paymentConfigLoading = ref(false)
 const paymentConfigError = ref('')
 
+const stockValid = computed(() => groupedOrderGoods.value
+  .flatMap((shop) => shop.items)
+  .every((item) => item.stock == null || Number(item.stock) >= Number(item.quantity || 0)))
+
 const canSubmitPayment = computed(() => {
+  if (!stockValid.value) return false
   if (paymentConfigLoading.value || paymentConfigError.value) return false
   if (selectedPaymentMethod.value === 'WX_H5') return h5PaymentEnabled.value
   if (selectedPaymentMethod.value === 'MOCK') return mockPaymentEnabled.value
@@ -338,6 +344,7 @@ function buildGroupedGoods(data = []) {
   return data.map((shop) => ({
     shopId: shop.shopId,
     shopName: shop.shopName,
+    freightAmount: Number(shop.freightAmount || 0),
     items: (shop.items || []).map((item) => ({
       id: item.skuId,
       name: item.spuName || item.skuName,
@@ -346,6 +353,8 @@ function buildGroupedGoods(data = []) {
         : item.skuName || '',
       price: item.price,
       quantity: item.quantity,
+      stock: item.stock != null ? Number(item.stock) : null,
+      insufficient: item.stock != null && Number(item.stock) < Number(item.quantity || 0),
       image: getStoragePreviewUrl(item.spuMainImage || item.mainImage)
     }))
   }))
@@ -361,6 +370,9 @@ function calculateTotalPrice() {
 function processOrderPreviewData(data) {
   groupedOrderGoods.value = buildGroupedGoods(data)
   goodsTotal.value = calculateTotalPrice()
+  shippingFee.value = groupedOrderGoods.value
+    .reduce((total, shop) => total + Number(shop.freightAmount || 0), 0)
+    .toFixed(2)
   loadError.value = ''
   loading.value = false
   uni.hideLoading()
@@ -398,7 +410,8 @@ async function fetchOrderPreviewData(items) {
         method: 'POST',
         header: createAuthHeader(),
         data: {
-          items
+          items,
+          ...(selectedAddress.value?.id ? { addressId: selectedAddress.value.id } : {})
         }
       })
 
@@ -428,7 +441,7 @@ async function fetchOrderPreviewData(items) {
   }
 
   try {
-    const data = await fetchOrderPreview(items)
+    const data = await fetchOrderPreview(items, selectedAddress.value?.id)
     processOrderPreviewData(data)
   } catch (error) {
     console.error('获取订单预览数据失败:', error)
@@ -905,8 +918,12 @@ onLoad((options = {}) => {
 onShow(() => {
   const selectedAddr = uni.getStorageSync('selectedAddress')
   if (selectedAddr) {
+    const addressChanged = String(selectedAddress.value?.id || '') !== String(selectedAddr.id || '')
     selectedAddress.value = selectedAddr
     uni.removeStorageSync('selectedAddress')
+    if (addressChanged && requestItems.value.length > 0) {
+      fetchOrderPreviewData(requestItems.value)
+    }
   }
 
   const couponCleared = uni.getStorageSync('couponSelectionCleared')
@@ -1596,6 +1613,13 @@ page,
 .goods-quantity {
   color: var(--ym-muted);
   font-size: 23rpx;
+}
+
+.goods-stock-warning {
+  display: block;
+  margin-top: 8rpx;
+  color: #d14343;
+  font-size: 22rpx;
 }
 
 .order-remark {

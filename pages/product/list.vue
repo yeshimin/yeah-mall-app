@@ -99,8 +99,9 @@
         <template v-else>
           <view v-if="isGridView" class="waterfall-container">
             <view class="waterfall-column">
-              <view class="product-item" v-for="item in leftColumnProducts" :key="item.id" @click="goToProductDetail(item)">
+              <view class="product-item" :class="{ 'is-sold-out': isSoldOut(item) }" v-for="item in leftColumnProducts" :key="item.id" @click="goToProductDetail(item)">
                 <image class="product-image" :src="item.image" mode="aspectFill"></image>
+                <view v-if="isSoldOut(item)" class="sold-out-badge">已售罄</view>
                 <view class="product-info">
                   <text class="product-name">{{ item.name }}</text>
                   <text v-if="item.subtitle" class="product-subtitle">{{ item.subtitle }}</text>
@@ -112,8 +113,9 @@
               </view>
             </view>
             <view class="waterfall-column">
-              <view class="product-item" v-for="item in rightColumnProducts" :key="item.id" @click="goToProductDetail(item)">
+              <view class="product-item" :class="{ 'is-sold-out': isSoldOut(item) }" v-for="item in rightColumnProducts" :key="item.id" @click="goToProductDetail(item)">
                 <image class="product-image" :src="item.image" mode="aspectFill"></image>
+                <view v-if="isSoldOut(item)" class="sold-out-badge">已售罄</view>
                 <view class="product-info">
                   <text class="product-name">{{ item.name }}</text>
                   <text v-if="item.subtitle" class="product-subtitle">{{ item.subtitle }}</text>
@@ -127,14 +129,15 @@
           </view>
 
           <view v-else class="result-list">
-            <view class="result-row" v-for="item in products" :key="item.id" @click="goToProductDetail(item)">
+            <view class="result-row" :class="{ 'is-sold-out': isSoldOut(item) }" v-for="item in products" :key="item.id" @click="goToProductDetail(item)">
               <image class="result-row-image" :src="item.image" mode="aspectFill"></image>
               <view class="result-row-body">
                 <text class="result-row-name">{{ item.name }}</text>
                 <text v-if="item.subtitle" class="result-row-subtitle">{{ item.subtitle }}</text>
                 <view class="result-row-meta">
                   <text class="result-row-price">￥{{ item.price }}</text>
-                  <text v-if="item.sales != null" class="result-row-sales">已售 {{ item.sales }}</text>
+                  <text v-if="isSoldOut(item)" class="result-row-sold-out">已售罄</text>
+                  <text v-else-if="item.sales != null" class="result-row-sales">已售 {{ item.sales }}</text>
                 </view>
               </view>
             </view>
@@ -375,6 +378,7 @@ function fetchProducts() {
         subtitle: createProductSubtitle(item),
         price: formatOptionalPrice(item.minPrice),
         sales: item.sales != null ? item.sales : null,
+        stock: item.stock != null ? Number(item.stock) : null,
         image: getStoragePreviewUrl(item.mainImage) || '/static/logo.png'
       }))
 
@@ -407,6 +411,10 @@ function formatOptionalPrice(value) {
     return '--'
   }
   return Number(value).toFixed(2)
+}
+
+function isSoldOut(item) {
+  return item && item.stock != null && Number(item.stock) <= 0
 }
 
 onLoad((options = {}) => {
@@ -704,12 +712,29 @@ onLoad((options = {}) => {
 }
 
 .product-item {
+  position: relative;
   background: #fff;
   border: 0;
   border-radius: 0;
   overflow: visible;
   box-shadow: none;
   margin-bottom: 28rpx;
+}
+
+.is-sold-out .product-image {
+  opacity: 0.55;
+}
+
+.sold-out-badge {
+  position: absolute;
+  top: 16rpx;
+  left: 16rpx;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: rgba(24, 24, 24, 0.72);
+  color: #fff;
+  font-size: 22rpx;
+  line-height: 32rpx;
 }
 
 .product-image {
@@ -797,6 +822,15 @@ onLoad((options = {}) => {
   flex-shrink: 0;
   border-radius: 16rpx;
   background: #f0f0f0;
+}
+
+.result-row.is-sold-out .result-row-image {
+  opacity: 0.55;
+}
+
+.result-row-sold-out {
+  font-size: 20rpx;
+  color: var(--ym-muted);
 }
 
 .result-row-body {
