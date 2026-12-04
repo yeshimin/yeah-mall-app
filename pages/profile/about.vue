@@ -5,11 +5,11 @@
       <template v-else>
         <view v-if="showAgreement" class="legal-section">
           <text class="legal-title">服务协议</text>
-          <text class="legal-content">{{ agreementContent }}</text>
+          <rich-text class="legal-content" :nodes="agreementContent"></rich-text>
         </view>
         <view v-if="showPrivacy" class="legal-section">
           <text class="legal-title">隐私政策</text>
-          <text class="legal-content">{{ privacyPolicyContent }}</text>
+          <rich-text class="legal-content" :nodes="privacyPolicyContent"></rich-text>
         </view>
       </template>
     </view>
